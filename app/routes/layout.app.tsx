@@ -1,4 +1,13 @@
-import { Outlet } from "react-router";
+import { Outlet, useFetcher } from "react-router";
+import { useEffect } from "react";
+import { getKnockClientConfig } from "~/lib/knock.prototype.server";
+import {
+  useKnockFeed,
+  VariantABell,
+  VariantBNavItem,
+  VariantCNavItem,
+} from "~/components/notification-feed.prototype";
+import { PrototypeSwitcher, usePrototypeVariant } from "~/components/prototype-switcher";
 import type { Route } from "./+types/layout.app";
 import { Sidebar } from "~/components/sidebar";
 import { DevUI } from "~/components/dev-ui";
@@ -213,7 +222,38 @@ export async function loader({ request }: Route.LoaderArgs) {
     countryTierInfo,
     countries: COUNTRIES,
     isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+    // PROTOTYPE — signed Knock user token for the Notification Feed.
+    knock: currentUserId ? getKnockClientConfig(currentUserId) : null,
   };
+}
+
+// PROTOTYPE — Notification Feed variants (issue #14).
+const FEED_VARIANTS = [
+  { key: "A", name: "Bell popover" },
+  { key: "B", name: "Sidebar + drawer" },
+  { key: "C", name: "Full page inbox" },
+];
+
+function FireTestNotification({ onSent }: { onSent: () => void }) {
+  const fetcher = useFetcher<{ ok: boolean; kind?: string; error?: string }>();
+  useEffect(() => {
+    if (fetcher.state !== "idle" || !fetcher.data) return;
+    if (!fetcher.data.ok) console.error(fetcher.data.error);
+    // Knock runs the workflow asynchronously; give it a moment.
+    const t1 = setTimeout(onSent, 1500);
+    const t2 = setTimeout(onSent, 4000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [fetcher.state, fetcher.data]);
+  return (
+    <fetcher.Form method="post" action="/api/prototype-notify" className="inline">
+      <button className="rounded-full px-2 py-0.5 text-xs hover:bg-white/15" disabled={fetcher.state !== "idle"}>
+        {fetcher.state !== "idle" ? "Sending…" : fetcher.data && !fetcher.data.ok ? "⚠ failed, see console" : "+ Fire test Notification"}
+      </button>
+    </fetcher.Form>
+  );
 }
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
@@ -225,7 +265,11 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     countryTierInfo,
     countries,
     isTeamAdmin: userIsTeamAdmin,
+    knock,
   } = loaderData;
+
+  const variant = usePrototypeVariant(FEED_VARIANTS.map((v) => v.key));
+  const feed = useKnockFeed(knock);
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -233,10 +277,23 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        headerSlot={currentUser && variant === "A" ? <VariantABell feed={feed} /> : null}
+        navSlot={
+          !currentUser ? null : variant === "B" ? (
+            <VariantBNavItem feed={feed} />
+          ) : variant === "C" ? (
+            <VariantCNavItem feed={feed} />
+          ) : null
+        }
       />
       <main className="flex-1 overflow-y-auto">
-        <Outlet />
+        <Outlet context={{ feed, variant }} />
       </main>
+      <PrototypeSwitcher
+        variants={FEED_VARIANTS}
+        current={variant}
+        extra={currentUser ? <FireTestNotification onSent={feed.refresh} /> : null}
+      />
       <DevUI
         users={users}
         currentUser={currentUser}
