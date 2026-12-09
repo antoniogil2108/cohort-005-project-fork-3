@@ -67,6 +67,20 @@ export const notificationDataSchemas = {
     /** The decision note, always given on a decline. */
     note: z.string(),
   }),
+  /** To the Team Admin who bought a Team Licence: a Student claimed a Seat. */
+  "seat-claimed": z.object({
+    /** The Team Licence the Seat is on. */
+    purchaseId: z.number(),
+    courseTitle: z.string(),
+    /** Unclaimed Seats left on the Team Licence after this claim. */
+    seatsLeft: z.number(),
+  }),
+  /** To the course's Instructor: a Student got an Enrollment on it. */
+  "enrollment-created": z.object({
+    enrollmentId: z.number(),
+    courseId: z.number(),
+    courseTitle: z.string(),
+  }),
 };
 
 export type NotificationKind = keyof typeof notificationDataSchemas;
