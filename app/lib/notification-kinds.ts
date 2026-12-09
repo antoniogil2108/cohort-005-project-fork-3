@@ -22,6 +22,43 @@ export const notificationDataSchemas = {
     lessonTitle: z.string(),
     snippet: z.string(),
   }),
+  /** To the buyer: Cadence has their Refund Request and it's under review. */
+  "refund-requested": z.object({
+    refundRequestId: z.number(),
+    purchaseId: z.number(),
+    courseTitle: z.string(),
+    /** In cents. */
+    amount: z.number(),
+  }),
+  /** To every Platform Admin: a buyer raised a Refund Request to decide. */
+  "refund-request-opened": z.object({
+    refundRequestId: z.number(),
+    purchaseId: z.number(),
+    courseTitle: z.string(),
+    /** In cents. */
+    amount: z.number(),
+    reason: z.string(),
+  }),
+  /** To the buyer: a Platform Admin approved their Refund Request. */
+  "refund-approved": z.object({
+    refundRequestId: z.number(),
+    purchaseId: z.number(),
+    courseTitle: z.string(),
+    /** In cents. */
+    amount: z.number(),
+    /** The decision note, optional on an approval. */
+    note: z.string().nullable(),
+  }),
+  /** To the buyer: a Platform Admin declined their Refund Request. */
+  "refund-declined": z.object({
+    refundRequestId: z.number(),
+    purchaseId: z.number(),
+    courseTitle: z.string(),
+    /** In cents. */
+    amount: z.number(),
+    /** The decision note, always given on a decline. */
+    note: z.string(),
+  }),
 };
 
 export type NotificationKind = keyof typeof notificationDataSchemas;
