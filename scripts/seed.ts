@@ -14,6 +14,8 @@ import {
   QuestionType,
   TeamMemberRole,
 } from "../app/db/schema";
+import { syncAllUsers } from "../app/lib/users.server";
+import { defaultNotifications } from "../app/lib/notifications.server";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2810,6 +2812,20 @@ This course is still in draft while the cluster examples are rewritten against t
   }
 
   console.log(`Created ${watchEventRows.length} video watch events.`);
+
+  // ─── Sync users for Notifications ───
+  // Upserts every user with Knock and gives them the default preferences
+  // (Enrollments off). Without Knock keys this only logs. A failure is logged
+  // and never fails the seed.
+
+  try {
+    const { synced, failed } = await syncAllUsers(db, defaultNotifications());
+    console.log(
+      `Synced ${synced} users for Notifications${failed.length > 0 ? ` (failed: ${failed.join(", ")})` : ""}.`
+    );
+  } catch (error) {
+    console.error("Could not sync users for Notifications:", error);
+  }
 
   // ─── Summary ───
 

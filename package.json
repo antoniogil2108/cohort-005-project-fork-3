@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx scripts/seed.ts",
+    "notifications:backfill-users": "tsx scripts/backfill-notification-users.ts",
     "seed-wayfinder-issues": "bash scripts/seed-wayfinder-issues.sh",
     "knock-setup": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/knock-setup.ps1",
     "db:migrate": "drizzle-kit migrate",
