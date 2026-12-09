@@ -23,6 +23,7 @@ import {
   getNotificationSettings,
   setNotificationPreference,
   type NotificationSetting,
+  type SetNotificationPreferenceResult,
 } from "~/lib/notification-preferences.server";
 import {
   notificationCategories,
@@ -153,26 +154,26 @@ export async function action({ request }: Route.ActionArgs) {
 
   if (parsed.data.intent === "set-notification-preference") {
     const { category, enabled } = parsed.data;
+    let result: SetNotificationPreferenceResult;
     try {
-      const result = await setNotificationPreference(
+      result = await setNotificationPreference(
         db,
         defaultNotifications(),
         currentUser.id,
         category,
         enabled
       );
-      if (!result.ok) {
-        return data({ error: result.error }, { status: 403 });
-      }
     } catch (error) {
       console.error(
         `[notifications] Failed to save ${category} for user ${currentUser.id}`,
         error
       );
-      return data(
-        { error: "Couldn't save your notification setting. Try again." },
-        { status: 502 }
-      );
+      throw data("Couldn't save your notification setting. Try again.", {
+        status: 502,
+      });
+    }
+    if (!result.ok) {
+      throw data(result.error, { status: 403 });
     }
     return { preferenceSaved: true };
   }
@@ -187,6 +188,29 @@ export async function action({ request }: Route.ActionArgs) {
     bio || null
   );
   return { success: true };
+}
+
+/**
+ * A notification switch that fails to save shouldn't swap the page for the
+ * error boundary: the action throws, and here that failure becomes a message
+ * for the switch's toast. Every other intent passes straight through.
+ */
+export async function clientAction({
+  request,
+  serverAction,
+}: Route.ClientActionArgs) {
+  const formData = await request.clone().formData();
+  if (formData.get("intent") !== "set-notification-preference") {
+    return serverAction();
+  }
+  try {
+    return await serverAction();
+  } catch (error) {
+    if (isRouteErrorResponse(error) && typeof error.data === "string") {
+      return { error: error.data };
+    }
+    throw error;
+  }
 }
 
 export default function Settings({ loaderData }: Route.ComponentProps) {
@@ -363,7 +387,7 @@ export default function Settings({ loaderData }: Route.ComponentProps) {
  * saved value.
  */
 function NotificationSwitch({ setting }: { setting: NotificationSetting }) {
-  const fetcher = useFetcher<typeof action>({
+  const fetcher = useFetcher<typeof clientAction>({
     key: `notification-preference-${setting.category}`,
   });
   const { label, description } = NOTIFICATION_CATEGORY_LABELS[setting.category];
