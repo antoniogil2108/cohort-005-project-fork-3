@@ -8,6 +8,7 @@ import { resolveCountry } from "~/lib/country.server";
 import { parseParams, parseFormData } from "~/lib/validation";
 import { getSeatAvailability } from "~/lib/refunds.server";
 import { findEnrollment } from "~/lib/enrollments.server";
+import { defaultNotifications } from "~/lib/notifications.server";
 import {
   claimSeat,
   getSeatByCode,
@@ -112,8 +113,9 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   const userCountry = await resolveCountry(request);
-  const result = claimSeat(
+  const result = await claimSeat(
     db,
+    defaultNotifications(),
     code,
     currentUserId,
     userCountry ?? "",
