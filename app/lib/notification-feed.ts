@@ -102,6 +102,7 @@ export interface NotificationFeed {
 export type NotificationCategory = "discussion" | "refund" | "team" | "enrollment";
 
 const notificationCategories: Record<NotificationKind, NotificationCategory> = {
+  "discussion-question": "discussion",
   "discussion-reply": "discussion",
 };
 
