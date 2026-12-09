@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { comments, courses, lessons, modules, users } from "~/db/schema";
-import type { Db } from "~/lib/refunds.server";
+import type { Db } from "~/db";
 import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from "~/lib/comments";
 import { snippetOf } from "~/lib/notification-kinds";
 import {

@@ -13,7 +13,7 @@ import {
   type Enrollment,
 } from "~/lib/enrollments.server";
 import type { Notifications } from "~/lib/notifications.server";
-import type { Db, Queryable } from "~/lib/refunds.server";
+import type { Db, Queryable } from "~/db";
 
 // ─── Purchases ───
 // Buying a course. An Individual Purchase enrolls the buyer, and the course's

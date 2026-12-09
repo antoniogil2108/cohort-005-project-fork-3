@@ -7,7 +7,8 @@ import {
   notifyEnrollment,
   type Enrollment,
 } from "~/lib/enrollments.server";
-import { getSeatAvailability, type Db } from "~/lib/refunds.server";
+import type { Db } from "~/db";
+import { getSeatAvailability } from "~/lib/refunds.server";
 import { notifySafely, type Notifications } from "~/lib/notifications.server";
 
 // ─── Seat claiming ───

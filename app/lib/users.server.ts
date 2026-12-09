@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { UserRole, users } from "~/db/schema";
-import type { Db } from "~/lib/refunds.server";
+import type { Db } from "~/db";
 import {
   syncUserSafely,
   type NotificationPerson,

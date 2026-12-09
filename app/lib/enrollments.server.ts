@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { courses, enrollments, users } from "~/db/schema";
-import type { Db, Queryable } from "~/lib/refunds.server";
+import type { Db, Queryable } from "~/db";
 import {
   notifySafely,
   type NotificationPerson,
