@@ -83,6 +83,12 @@ export interface NotificationFeed {
   counts(): Promise<FeedCounts>;
   /** Live updates. Returns a function that unsubscribes. */
   subscribe(listener: (update: FeedUpdate) => void): () => void;
+  /** Marks these Notifications read. No ids sends nothing. */
+  markRead(ids: string[]): Promise<void>;
+  /** Marks every Notification seen, including ones not loaded yet. */
+  markAllSeen(): Promise<void>;
+  /** Marks every Notification read, including ones not loaded yet. */
+  markAllRead(): Promise<void>;
   /** Closes the live connection. */
   dispose(): void;
 }
@@ -90,7 +96,15 @@ export interface NotificationFeed {
 // ─── Row text ───
 // Written by Cadence from the Notification's data, never by the vendor.
 
+/** Shown as the small icon inset on a row's avatar. */
+export type NotificationCategory = "discussion" | "refund" | "team" | "enrollment";
+
+const notificationCategories: Record<NotificationKind, NotificationCategory> = {
+  "discussion-reply": "discussion",
+};
+
 export type NotificationRow = {
+  category: NotificationCategory;
   title: string;
   snippet: string;
   /** The most specific place in Cadence for it, if there is one. */
@@ -100,6 +114,15 @@ export type NotificationRow = {
 export function describeNotification(
   notification: FeedNotification
 ): NotificationRow {
+  return {
+    category: notificationCategories[notification.kind],
+    ...rowText(notification),
+  };
+}
+
+function rowText(
+  notification: FeedNotification
+): Omit<NotificationRow, "category"> {
   switch (notification.kind) {
     case "discussion-reply": {
       const { data, sender } = notification;

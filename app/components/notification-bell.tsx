@@ -1,41 +1,36 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
-import { Bell } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import {
+  Bell,
+  Check,
+  GraduationCap,
+  MessageSquare,
+  Receipt,
+  Settings,
+  UsersRound,
+} from "lucide-react";
 import { cn } from "~/lib/utils";
 import { UserAvatar } from "~/components/user-avatar";
 import {
   describeNotification,
-  type FeedCounts,
   type FeedNotification,
+  type NotificationCategory,
   type NotificationFeed,
   type NotificationFeedCredentials,
 } from "~/lib/notification-feed";
+import {
+  emptyFeedState,
+  withAllRead,
+  withAllSeen,
+  withPage,
+  withRead,
+  withReceived,
+  type FeedState,
+} from "~/lib/notification-feed-state";
 
 // ─── Notification Feed: bell and popover ───
 // Talks to the feed only through the `NotificationFeed` port. Without
 // credentials (no vendor keys, or nobody signed in) the feed is empty.
-
-type FeedState = {
-  notifications: FeedNotification[];
-  counts: FeedCounts;
-};
-
-const EMPTY: FeedState = {
-  notifications: [],
-  counts: { unseen: 0, unread: 0 },
-};
-
-/** Newest first, without duplicates. */
-function mergeNewestFirst(
-  existing: FeedNotification[],
-  received: FeedNotification[]
-) {
-  const byId = new Map(existing.map((n) => [n.id, n]));
-  for (const n of received) byId.set(n.id, n);
-  return [...byId.values()].sort((a, b) =>
-    b.insertedAt.localeCompare(a.insertedAt)
-  );
-}
 
 async function openFeed(
   credentials: NotificationFeedCredentials,
@@ -48,12 +43,21 @@ async function openFeed(
   return knockNotificationFeed(credentials, refreshUserToken);
 }
 
+function logFailure(action: string) {
+  return (error: unknown) => {
+    console.error(`[notifications] Couldn't ${action}`, error);
+  };
+}
+
 /**
  * One feed and one live connection per signed-in user. A new user (the DevUI
  * switcher) tears the old connection down and opens a new one.
  */
 function useNotificationFeed(credentials: NotificationFeedCredentials | null) {
-  const [state, setState] = useState<FeedState>(EMPTY);
+  const [state, setState] = useState<FeedState>(emptyFeedState);
+  const [feed, setFeed] = useState<NotificationFeed | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
 
   // Every layout load signs a fresh token. Keep the latest one for refreshes
   // instead of reconnecting on each navigation.
@@ -63,53 +67,92 @@ function useNotificationFeed(credentials: NotificationFeedCredentials | null) {
   const userId = credentials?.userId ?? null;
 
   useEffect(() => {
-    setState(EMPTY);
+    setState(emptyFeedState);
+    setFeed(null);
     const initial = latestCredentials.current;
     if (userId === null || !initial) return;
 
     let cancelled = false;
-    let feed: NotificationFeed | null = null;
+    let opened: NotificationFeed | null = null;
     let unsubscribe = () => {};
 
     openFeed(initial, async () => {
       return latestCredentials.current?.userToken ?? initial.userToken;
     })
-      .then(async (opened) => {
+      .then(async (feed) => {
         if (cancelled) {
-          opened.dispose();
+          feed.dispose();
           return;
         }
-        feed = opened;
-        unsubscribe = opened.subscribe(({ received, counts }) => {
-          setState((current) => ({
-            notifications: mergeNewestFirst(current.notifications, received),
-            counts,
-          }));
+        opened = feed;
+        unsubscribe = feed.subscribe((update) => {
+          setState((current) => withReceived(current, update));
         });
-        const page = await opened.listNotifications(null);
-        const counts = await opened.counts();
+        const page = await feed.listNotifications(null);
+        const counts = await feed.counts();
         if (cancelled) return;
-        setState((current) => ({
-          notifications: mergeNewestFirst(
-            current.notifications,
-            page.notifications
-          ),
-          counts,
-        }));
+        setState((current) => ({ ...withPage(current, page), counts }));
+        setFeed(feed);
       })
-      .catch((error) => {
-        console.error("[notifications] Couldn't open the feed", error);
-      });
+      .catch(logFailure("open the feed"));
 
     return () => {
       cancelled = true;
       unsubscribe();
-      feed?.dispose();
+      opened?.dispose();
     };
   }, [userId]);
 
-  return state;
+  const hasMore = state.loadedFirstPage && state.nextCursor !== null;
+  const nextCursor = state.nextCursor;
+
+  const loadMore = useCallback(() => {
+    if (!feed || !hasMore || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    feed
+      .listNotifications(nextCursor)
+      .then((page) => {
+        // Page counts can lag a bulk mark; the badge keeps its own.
+        setState((current) => withPage(current, page));
+      })
+      .catch(logFailure("load more Notifications"))
+      .finally(() => {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      });
+  }, [feed, hasMore, nextCursor]);
+
+  const markRead = useCallback(
+    (ids: string[]) => {
+      setState((current) => withRead(current, ids, new Date().toISOString()));
+      feed?.markRead(ids).catch(logFailure("mark a Notification read"));
+    },
+    [feed]
+  );
+
+  const markAllSeen = useCallback(() => {
+    setState((current) => withAllSeen(current, new Date().toISOString()));
+    feed?.markAllSeen().catch(logFailure("mark Notifications seen"));
+  }, [feed]);
+
+  const markAllRead = useCallback(() => {
+    setState((current) => withAllRead(current, new Date().toISOString()));
+    feed?.markAllRead().catch(logFailure("mark all Notifications read"));
+  }, [feed]);
+
+  return {
+    ...state,
+    hasMore,
+    loadingMore,
+    loadMore,
+    markRead,
+    markAllSeen,
+    markAllRead,
+  };
 }
+
+type Feed = ReturnType<typeof useNotificationFeed>;
 
 function badgeText(unseen: number) {
   return unseen > 9 ? "9+" : String(unseen);
@@ -125,43 +168,162 @@ function timeAgo(iso: string) {
   return `${Math.floor(hours / 24)}d`;
 }
 
+const categoryIcons: Record<NotificationCategory, typeof Bell> = {
+  discussion: MessageSquare,
+  refund: Receipt,
+  team: UsersRound,
+  enrollment: GraduationCap,
+};
+
 function NotificationRow({
   notification,
   onOpen,
+  onMarkRead,
 }: {
   notification: FeedNotification;
   onOpen: () => void;
+  onMarkRead: () => void;
 }) {
   const row = describeNotification(notification);
   const unread = notification.readAt === null;
-  const content = (
-    <div className="flex items-start gap-3 px-4 py-3 hover:bg-accent">
-      {notification.sender ? (
-        <UserAvatar
-          name={notification.sender.name}
-          avatarUrl={notification.sender.avatarUrl}
-          className="size-9 shrink-0"
-        />
-      ) : (
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-          C
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className={cn("text-sm", unread && "font-semibold")}>{row.title}</p>
-        <p className="truncate text-xs text-muted-foreground">
+  const CategoryIcon = categoryIcons[row.category];
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent">
+      <span className="relative shrink-0">
+        {notification.sender ? (
+          <UserAvatar
+            name={notification.sender.name}
+            avatarUrl={notification.sender.avatarUrl}
+            className={cn("size-9", !unread && "opacity-60")}
+          />
+        ) : (
+          // Sent by Cadence itself, with no person behind it.
+          <span
+            className={cn(
+              "flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground",
+              !unread && "opacity-60"
+            )}
+          >
+            C
+          </span>
+        )}
+        <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-popover text-muted-foreground ring-1 ring-border">
+          <CategoryIcon className="size-2.5" />
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="min-w-0 flex-1 text-left"
+      >
+        <span
+          className={cn("block truncate text-sm", unread && "font-semibold")}
+        >
+          {row.title}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">
           {row.snippet} · {timeAgo(notification.insertedAt)}
-        </p>
-      </div>
+        </span>
+      </button>
+      {unread && (
+        <button
+          type="button"
+          onClick={onMarkRead}
+          title="Mark as read"
+          aria-label="Mark as read"
+          className="shrink-0 rounded-full p-1 text-muted-foreground hover:bg-background hover:text-primary"
+        >
+          <Check className="size-4" />
+        </button>
+      )}
     </div>
   );
+}
 
-  return row.href ? (
-    <Link to={row.href} onClick={onOpen} className="block">
-      {content}
-    </Link>
-  ) : (
-    content
+function NotificationPopover({
+  feed,
+  close,
+}: {
+  feed: Feed;
+  close: () => void;
+}) {
+  const navigate = useNavigate();
+  const sentinel = useRef<HTMLDivElement>(null);
+  const { loadMore } = feed;
+
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMore();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [loadMore]);
+
+  function open(notification: FeedNotification) {
+    if (notification.readAt === null) feed.markRead([notification.id]);
+    const { href } = describeNotification(notification);
+    // A row with no link only marks itself read; the popover stays open.
+    if (!href) return;
+    close();
+    navigate(href);
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Notifications"
+      className="fixed left-56 top-2 z-50 ml-2 flex max-h-[calc(100vh-1rem)] w-[26rem] flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl"
+    >
+      <div className="flex items-center gap-2 bg-muted/60 px-4 py-3">
+        <Bell className="size-4" />
+        <h2 className="text-sm font-semibold">Notifications</h2>
+        <button
+          type="button"
+          onClick={feed.markAllRead}
+          disabled={feed.counts.unread === 0}
+          className="ml-auto text-xs font-medium text-primary hover:underline disabled:opacity-40 disabled:hover:no-underline"
+        >
+          Mark all as read
+        </button>
+        <Link
+          to="/settings"
+          onClick={close}
+          title="Notification settings"
+          aria-label="Notification settings"
+          className="rounded-md p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+        >
+          <Settings className="size-4" />
+        </Link>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {feed.notifications.map((notification) => (
+          <NotificationRow
+            key={notification.id}
+            notification={notification}
+            onOpen={() => open(notification)}
+            onMarkRead={() => feed.markRead([notification.id])}
+          />
+        ))}
+        {feed.notifications.length === 0 && !feed.hasMore && (
+          <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+            You're all caught up.
+          </p>
+        )}
+        <div
+          ref={sentinel}
+          className="p-3 text-center text-xs text-muted-foreground"
+        >
+          {feed.loadingMore
+            ? "Loading…"
+            : !feed.hasMore &&
+              feed.notifications.length > 0 &&
+              "That's everything."}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -170,8 +332,15 @@ export function NotificationBell({
 }: {
   credentials: NotificationFeedCredentials | null;
 }) {
-  const { notifications, counts } = useNotificationFeed(credentials);
+  const feed = useNotificationFeed(credentials);
   const [open, setOpen] = useState(false);
+  const { counts, markAllSeen } = feed;
+
+  // Opening the popover marks every Notification seen, loaded or not, which
+  // clears the badge. Rows stay unread.
+  useEffect(() => {
+    if (open && counts.unseen > 0) markAllSeen();
+  }, [open, counts.unseen, markAllSeen]);
 
   return (
     <>
@@ -201,31 +370,7 @@ export function NotificationBell({
             onClick={() => setOpen(false)}
             aria-hidden
           />
-          <div
-            role="dialog"
-            aria-label="Notifications"
-            className="fixed left-56 top-2 z-50 ml-2 flex max-h-[calc(100vh-1rem)] w-[26rem] flex-col overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
-          >
-            <div className="flex items-center gap-2 border-b px-4 py-3">
-              <Bell className="size-4" />
-              <h2 className="text-sm font-semibold">Notifications</h2>
-            </div>
-            {notifications.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                You're all caught up.
-              </p>
-            ) : (
-              <div className="divide-y overflow-y-auto">
-                {notifications.map((notification) => (
-                  <NotificationRow
-                    key={notification.id}
-                    notification={notification}
-                    onOpen={() => setOpen(false)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <NotificationPopover feed={feed} close={() => setOpen(false)} />
         </>
       )}
     </>
