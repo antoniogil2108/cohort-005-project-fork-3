@@ -16,6 +16,10 @@ die() { echo "error: $*" >&2; exit 1; }
 command -v gh >/dev/null || die "install the GitHub CLI: https://cli.github.com"
 command -v jq >/dev/null || die "install jq: https://jqlang.org/download"
 
+# jq on Windows ends lines with CRLF; the stray \r breaks issue numbers in
+# API paths and the #N renumbering. Strip it everywhere.
+jq() { command jq "$@" | tr -d '\r'; }
+
 # 1. Load the checkpoint from the gist.
 gist=$(gh api "gists/$GIST")
 available=$(jq -r '.files | keys[] | select(endswith(".json")) | rtrimstr(".json")' <<<"$gist")
