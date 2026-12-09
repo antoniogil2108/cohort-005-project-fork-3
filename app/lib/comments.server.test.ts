@@ -3,6 +3,7 @@ import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 import { createComment, deleteComment } from "./comments.server";
 import { fakeNotifications } from "./notifications.server";
+import type { NotificationKind } from "./notification-kinds";
 
 type TestDb = ReturnType<typeof createTestDb>;
 
@@ -74,6 +75,10 @@ function addStudent(name: string) {
     .get();
 }
 
+function sentOfKind(kind: NotificationKind) {
+  return notifications.sent.filter((sent) => sent.kind === kind);
+}
+
 describe("createComment", () => {
   it("posts a Discussion Question with its body trimmed", async () => {
     const question = await ask("  How do closures work?  ");
@@ -142,6 +147,98 @@ describe("createComment", () => {
   });
 });
 
+describe("Discussion Question Notifications", () => {
+  it("notifies the course's Instructor when a Student asks", async () => {
+    const question = await ask("How do   closures\nwork?");
+
+    expect(notifications.sent).toEqual([
+      {
+        kind: "discussion-question",
+        recipients: [
+          {
+            id: base.instructor.id,
+            name: "Test Instructor",
+            email: "instructor@example.com",
+            avatarUrl: null,
+          },
+        ],
+        sender: {
+          id: base.user.id,
+          name: "Test User",
+          email: "test@example.com",
+          avatarUrl: null,
+        },
+        data: {
+          commentId: question.id,
+          courseSlug: "test-course",
+          lessonId,
+          lessonTitle: "Lesson 1",
+          snippet: "How do closures work?",
+        },
+        idempotencyKey: `discussion-question:${question.id}`,
+      },
+    ]);
+  });
+
+  it("notifies nobody when the Instructor asks on their own course", async () => {
+    await createComment(
+      db,
+      notifications,
+      base.instructor.id,
+      lessonId,
+      null,
+      "Any questions so far?",
+      NOW
+    );
+
+    expect(notifications.sent).toEqual([]);
+  });
+
+  it("notifies the Instructor when a Platform Admin asks", async () => {
+    const admin = db
+      .insert(schema.users)
+      .values({
+        name: "Ada Admin",
+        email: "ada@example.com",
+        role: schema.UserRole.Admin,
+      })
+      .returning()
+      .get();
+
+    await createComment(
+      db,
+      notifications,
+      admin.id,
+      lessonId,
+      null,
+      "Is this lesson up to date?",
+      NOW
+    );
+
+    expect(
+      notifications.sent.map((sent) => ({
+        kind: sent.kind,
+        to: sent.recipients.map((r) => r.id),
+        from: sent.sender?.id,
+      }))
+    ).toEqual([
+      { kind: "discussion-question", to: [base.instructor.id], from: admin.id },
+    ]);
+  });
+
+  it("still saves the question when sending the Notification fails", async () => {
+    notifications.notify = async () => {
+      throw new Error("Knock is down");
+    };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const question = await ask();
+
+    expect(question).toMatchObject({ parentId: null, body: "How do closures work?" });
+    consoleError.mockRestore();
+  });
+});
+
 describe("Discussion Reply Notifications", () => {
   it("notifies the Discussion Question's author when someone else replies", async () => {
     const question = await ask();
@@ -152,7 +249,7 @@ describe("Discussion Reply Notifications", () => {
       "Functions remember their scope."
     );
 
-    expect(notifications.sent).toEqual([
+    expect(sentOfKind("discussion-reply")).toEqual([
       {
         kind: "discussion-reply",
         recipients: [
@@ -187,13 +284,7 @@ describe("Discussion Reply Notifications", () => {
 
     await reply(question.id, base.user.id, "Never mind, I worked it out.");
 
-    expect(notifications.sent).toEqual([]);
-  });
-
-  it("notifies nobody about a new Discussion Question", async () => {
-    await ask();
-
-    expect(notifications.sent).toEqual([]);
+    expect(sentOfKind("discussion-reply")).toEqual([]);
   });
 
   it("notifies only the question's author, not earlier repliers", async () => {
@@ -205,7 +296,7 @@ describe("Discussion Reply Notifications", () => {
     await reply(question.id, bob.id, "Here's how.");
 
     expect(
-      notifications.sent.map((sent) => ({
+      sentOfKind("discussion-reply").map((sent) => ({
         to: sent.recipients.map((r) => r.id),
         from: sent.sender?.id,
       }))
@@ -237,10 +328,19 @@ describe("Discussion Reply Notifications", () => {
 });
 
 describe("deleteComment", () => {
+  function remove(
+    commentId: number,
+    byUserId: number,
+    isStaff: boolean,
+    now = NOW
+  ) {
+    return deleteComment(db, notifications, commentId, byUserId, isStaff, now);
+  }
+
   it("lets the author soft-delete their own comment", async () => {
     const question = await ask();
 
-    const deleted = deleteComment(db, question.id, base.user.id, false, NOW);
+    const deleted = await remove(question.id, base.user.id, false);
 
     expect(deleted).toMatchObject({
       id: question.id,
@@ -252,32 +352,65 @@ describe("deleteComment", () => {
   it("stops anyone else who isn't staff deleting it", async () => {
     const question = await ask();
 
-    expect(() =>
-      deleteComment(db, question.id, base.instructor.id, false, NOW)
-    ).toThrow("You can only delete your own comments");
+    await expect(
+      remove(question.id, base.instructor.id, false)
+    ).rejects.toThrow("You can only delete your own comments");
+    expect(notifications.archivedComments).toEqual([]);
   });
 
   it("lets staff delete someone else's comment", async () => {
     const question = await ask();
 
-    const deleted = deleteComment(db, question.id, base.instructor.id, true, NOW);
+    const deleted = await remove(question.id, base.instructor.id, true);
 
     expect(deleted.deletedAt).toBe(NOW.toISOString());
   });
 
   it("leaves an already deleted comment as it was", async () => {
     const question = await ask();
-    deleteComment(db, question.id, base.user.id, false, NOW);
+    await remove(question.id, base.user.id, false);
     const later = new Date(2026, 9, 7, 12, 0, 0);
 
-    const again = deleteComment(db, question.id, base.user.id, false, later);
+    const again = await remove(question.id, base.user.id, false, later);
 
     expect(again.deletedAt).toBe(NOW.toISOString());
+    expect(notifications.archivedComments).toEqual([question.id]);
   });
 
-  it("rejects a comment that doesn't exist", () => {
-    expect(() => deleteComment(db, 9999, base.user.id, true, NOW)).toThrow(
+  it("rejects a comment that doesn't exist", async () => {
+    await expect(remove(9999, base.user.id, true)).rejects.toThrow(
       "Comment not found"
     );
+  });
+
+  it("archives only a deleted question's own Notification, not its replies'", async () => {
+    const question = await ask();
+    await reply(question.id, base.instructor.id);
+
+    await remove(question.id, base.user.id, false);
+
+    expect(notifications.archivedComments).toEqual([question.id]);
+  });
+
+  it("archives a deleted reply's Notification", async () => {
+    const question = await ask();
+    const answer = await reply(question.id, base.instructor.id);
+
+    await remove(answer.id, base.instructor.id, false);
+
+    expect(notifications.archivedComments).toEqual([answer.id]);
+  });
+
+  it("still deletes the comment when archiving its Notifications fails", async () => {
+    const question = await ask();
+    notifications.archiveForComment = async () => {
+      throw new Error("Knock is down");
+    };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const deleted = await remove(question.id, base.user.id, false);
+
+    expect(deleted.deletedAt).toBe(NOW.toISOString());
+    consoleError.mockRestore();
   });
 });

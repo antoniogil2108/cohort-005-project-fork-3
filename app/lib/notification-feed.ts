@@ -57,7 +57,9 @@ export function toFeedNotification(
   if (!isNotificationKind(kind)) return null;
   const parsed = notificationDataSchemas[kind].safeParse(rawData);
   if (!parsed.success) return null;
-  return { ...fields, kind, data: parsed.data };
+  // `data` was parsed with `kind`'s own schema, so they match. TypeScript
+  // can't follow that through the lookup by key.
+  return { ...fields, kind, data: parsed.data } as FeedNotification;
 }
 
 export type FeedCounts = {
@@ -124,6 +126,14 @@ function rowText(
   notification: FeedNotification
 ): Omit<NotificationRow, "category"> {
   switch (notification.kind) {
+    case "discussion-question": {
+      const { data, sender } = notification;
+      return {
+        title: `${sender?.name ?? "Someone"} asked a question on ${data.lessonTitle}`,
+        snippet: data.snippet,
+        href: `/courses/${data.courseSlug}/lessons/${data.lessonId}#comment-${data.commentId}`,
+      };
+    }
     case "discussion-reply": {
       const { data, sender } = notification;
       return {

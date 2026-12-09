@@ -43,6 +43,12 @@ export type NotificationTrigger = {
 export interface Notifications {
   notify(notification: NotificationTrigger): Promise<void>;
   /**
+   * Archives every Notification whose data has this `commentId`, so they drop
+   * out of their recipients' feeds. Only the comment's own Notifications: a
+   * question's replies keep theirs.
+   */
+  archiveForComment(commentId: number): Promise<void>;
+  /**
    * Signs a user token (RS256, subject = the Cadence user id) and bundles it
    * with what the browser's Notification Feed needs. Null when the feed is
    * off (no vendor keys).
@@ -68,15 +74,42 @@ export async function notifySafely(
   }
 }
 
-/** Records every Notification in `sent`. Replace `notify` to make it fail. */
+/**
+ * Archives a comment's Notifications, catching and logging any failure. Use it
+ * after the soft delete has committed.
+ */
+export async function archiveForCommentSafely(
+  notifications: Notifications,
+  commentId: number
+): Promise<void> {
+  try {
+    await notifications.archiveForComment(commentId);
+  } catch (error) {
+    console.error(
+      `[notifications] Failed to archive Notifications for comment ${commentId}`,
+      error
+    );
+  }
+}
+
+/**
+ * Records every Notification in `sent` and every archived comment id in
+ * `archivedComments`. Replace a method to make it fail.
+ */
 export function fakeNotifications(): Notifications & {
   sent: NotificationTrigger[];
+  archivedComments: number[];
 } {
   const sent: NotificationTrigger[] = [];
+  const archivedComments: number[] = [];
   return {
     sent,
+    archivedComments,
     async notify(notification) {
       sent.push(notification);
+    },
+    async archiveForComment(commentId) {
+      archivedComments.push(commentId);
     },
     async signUserToken(userId) {
       return {
@@ -98,6 +131,9 @@ export function loggingNotifications(): Notifications {
           .join(", ")} (${notification.idempotencyKey})`,
         notification.data
       );
+    },
+    async archiveForComment(commentId) {
+      console.info(`[notifications] archive Notifications for comment ${commentId}`);
     },
     async signUserToken() {
       return null;
