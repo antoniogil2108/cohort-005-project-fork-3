@@ -103,6 +103,12 @@ describe("Enrollment Notifications", () => {
     ]);
   });
 
+  it("doesn't tell the Instructor when they enroll on their own course", async () => {
+    await enroll(db, notifications, base.instructor.id, base.course.id, NOW);
+
+    expect(notifications.sent).toEqual([]);
+  });
+
   it("tells the Instructor again when a Lapsed Student enrolls again", async () => {
     await enroll(db, notifications, base.user.id, base.course.id, NOW);
     lapse(base.user.id, base.course.id);

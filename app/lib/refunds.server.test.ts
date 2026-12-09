@@ -578,6 +578,27 @@ describe("Refund Request Notifications", () => {
     });
   });
 
+  it("doesn't tell a Platform Admin about their own Refund Request, but still confirms it", async () => {
+    const other = addLearner("Quinn");
+    db.update(schema.users)
+      .set({ role: UserRole.Admin })
+      .where(eq(schema.users.id, other.id))
+      .run();
+    const purchase = buyForSelf(platformAdmin.id);
+
+    await raise(purchase.id, platformAdmin.id);
+
+    expect(
+      notifications.sent.map((n) => ({
+        kind: n.kind,
+        to: n.recipients.map((r) => r.id),
+      }))
+    ).toEqual([
+      { kind: "refund-requested", to: [platformAdmin.id] },
+      { kind: "refund-request-opened", to: [other.id] },
+    ]);
+  });
+
   it("tells the buyer their request was approved, with the decision note", async () => {
     const purchase = buyForSelf(base.user.id, 3, 7900);
     const id = await raise(purchase.id, base.user.id);

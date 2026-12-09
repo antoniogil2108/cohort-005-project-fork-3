@@ -87,7 +87,9 @@ export async function notifyEnrollment(
     .from(courses)
     .where(eq(courses.id, enrollment.courseId))
     .get();
-  if (!course) return;
+  // Nobody is told about their own action: an Instructor enrolling on their
+  // own course already knows.
+  if (!course || course.instructorId === enrollment.userId) return;
 
   const instructor = getNotificationPerson(db, course.instructorId);
   const student = getNotificationPerson(db, enrollment.userId);

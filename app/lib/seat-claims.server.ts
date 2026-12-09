@@ -112,7 +112,9 @@ async function notifySeatClaimed(
     .innerJoin(courses, eq(purchases.courseId, courses.id))
     .where(eq(purchases.id, seat.purchaseId))
     .get();
-  if (!licence) return;
+  // Nobody is told about their own action: a Team Admin claiming a Seat on
+  // their own Team Licence already knows.
+  if (!licence || licence.buyerId === studentId) return;
 
   const teamAdmin = getNotificationPerson(db, licence.buyerId);
   const student = getNotificationPerson(db, studentId);

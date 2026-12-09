@@ -212,6 +212,15 @@ describe("Seat claim Notifications", () => {
     ).toMatchObject({ seatsLeft: 1 });
   });
 
+  it("doesn't tell the Team Admin about a Seat they claimed themselves", async () => {
+    const { codes } = buyTeamLicence(2);
+
+    const result = await claimSeat(db, notifications, codes[0], teamAdmin.id, "", NOW);
+
+    expect(result.ok).toBe(true);
+    expect(notifications.sent.map((n) => n.kind)).toEqual(["enrollment-created"]);
+  });
+
   it("tells the course's Instructor about the Student's new Enrollment", async () => {
     const { codes } = buyTeamLicence(2);
 

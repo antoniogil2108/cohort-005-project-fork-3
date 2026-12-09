@@ -439,7 +439,10 @@ export async function raiseRefundRequest(
 
   await notifySafely(notifications, {
     kind: "refund-request-opened",
-    recipients: listPlatformAdmins(db).map(toPerson),
+    // A Platform Admin raising their own gets only the confirmation above.
+    recipients: listPlatformAdmins(db)
+      .filter((platformAdmin) => platformAdmin.id !== buyer.id)
+      .map(toPerson),
     sender: toPerson(buyer),
     data: {
       refundRequestId: refundRequest.id,
