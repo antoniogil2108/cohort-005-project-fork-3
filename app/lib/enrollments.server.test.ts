@@ -48,7 +48,7 @@ describe("enroll", () => {
 
     await expect(
       enroll(db, notifications, base.user.id, base.course.id, NOW)
-    ).rejects.toThrow("User is already enrolled in this course");
+    ).rejects.toThrow("Student is already enrolled in this course");
   });
 
   it("lets a Lapsed Student enroll again", async () => {

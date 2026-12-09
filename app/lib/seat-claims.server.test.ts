@@ -75,7 +75,7 @@ describe("claimSeat", () => {
 
     expect(await claimSeat(db, notifications, codes[0], other.id, "", NOW)).toEqual({
       ok: false,
-      error: "Coupon has already been redeemed",
+      error: "This Seat has already been claimed",
     });
   });
 
@@ -132,7 +132,7 @@ describe("claimSeat", () => {
     expect(await claimSeat(db, notifications, codes[0], base.user.id, "US", NOW)).toEqual({
       ok: false,
       error:
-        "This coupon can only be redeemed from the same country as the purchaser",
+        "This Seat can only be claimed from the country the Team Licence was bought in",
     });
     expect((await claimSeat(db, notifications, codes[0], base.user.id, "BR", NOW)).ok).toBe(true);
   });
@@ -140,7 +140,7 @@ describe("claimSeat", () => {
   it("rejects a code that isn't a Seat", async () => {
     expect(await claimSeat(db, notifications, "NOPE", base.user.id, "", NOW)).toEqual({
       ok: false,
-      error: "Coupon not found",
+      error: "Seat not found",
     });
   });
 });

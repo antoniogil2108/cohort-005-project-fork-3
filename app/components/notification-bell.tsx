@@ -50,7 +50,7 @@ function logFailure(action: string) {
 }
 
 /**
- * One feed and one live connection per signed-in user. A new user (the DevUI
+ * One feed and one live connection per signed-in person. A new person (the DevUI
  * switcher) tears the old connection down and opens a new one.
  */
 function useNotificationFeed(credentials: NotificationFeedCredentials | null) {

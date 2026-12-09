@@ -16,7 +16,7 @@ import {
 // effect, never during server rendering.
 //
 // One adapter holds one Knock instance, one feed and one socket connection for
-// one user. `dispose` tears all of it down; open a new adapter for a new user.
+// one person. `dispose` tears all of it down; open a new adapter for a new person.
 // Live updates come over Knock's socket (`listenForUpdates`). Nothing polls:
 // polling hits Knock's rate limit.
 

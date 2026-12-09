@@ -12,8 +12,8 @@ import { formatPrice } from "~/lib/utils";
 // use only this. The Knock adapter (`knock-notification-feed.client.ts`) is
 // the only code that touches `@knocklabs/client`.
 //
-// One feed per signed-in user: it holds one live connection, and `dispose`
-// closes it. When the DevUI user changes, dispose the old feed and open a new
+// One feed per signed-in person: it holds one live connection, and `dispose`
+// closes it. When the person picked in DevUI changes, dispose the old feed and open a new
 // one with the new credentials. Nothing polls: live updates arrive through
 // `subscribe`.
 

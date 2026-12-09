@@ -40,7 +40,7 @@ export function insertEnrollment(
   now: Date
 ): Enrollment {
   if (findEnrollment(db, userId, courseId)) {
-    throw new Error("User is already enrolled in this course");
+    throw new Error("Student is already enrolled in this course");
   }
 
   const course = db.select().from(courses).where(eq(courses.id, courseId)).get();
