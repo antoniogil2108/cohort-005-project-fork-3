@@ -163,7 +163,7 @@ Say 'This key signs user tokens on the server, so each user only sees their own 
 Step "On the same Platform -> API keys page, go to 'Application Signing Keys' and generate a key."
 Warn 'Knock shows the private key ONCE. Copy it before you close the dialog.'
 Step "Copy the single-line Base-64 encoded PEM version, not the multi-line one under 'Advanced'."
-Note 'Leave Enhanced security mode OFF in Development for now. That is a later decision.'
+Step 'Turn on Enhanced security mode for Development: Cadence requires signed user tokens on every feed call.'
 $signingKey = Read-Secret 'KNOCK_SIGNING_KEY' 'Paste the Base-64 signing key (hidden):'
 Write-EnvValue 'KNOCK_SIGNING_KEY' $signingKey
 Wait-Enter
