@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+// ─── Notification kinds ───
+// Every kind of Notification Cadence sends, and the data each one carries.
+// Shared by the server Notifications port (which sends them) and the client
+// Notification Feed port (which parses them back and writes the row text), so
+// both sides agree on the shape.
+//
+// Keep each data object flat, with only string, number, boolean or null values:
+// the vendor flattens trigger data and can only filter on top-level scalars
+// (archiving by `commentId` relies on that).
+//
+// Add a kind by adding an entry to `notificationDataSchemas`.
+
+export const notificationDataSchemas = {
+  "discussion-reply": z.object({
+    /** The Discussion Reply that caused the Notification. */
+    commentId: z.number(),
+    questionId: z.number(),
+    courseSlug: z.string(),
+    lessonId: z.number(),
+    lessonTitle: z.string(),
+    snippet: z.string(),
+  }),
+};
+
+export type NotificationKind = keyof typeof notificationDataSchemas;
+
+export type NotificationData = {
+  [K in NotificationKind]: z.infer<(typeof notificationDataSchemas)[K]>;
+};
+
+export function isNotificationKind(value: unknown): value is NotificationKind {
+  return typeof value === "string" && Object.hasOwn(notificationDataSchemas, value);
+}
+
+const SNIPPET_LENGTH = 140;
+
+/** A one-line excerpt of a comment body for a Notification row. */
+export function snippetOf(body: string) {
+  const oneLine = body.replace(/\s+/g, " ").trim();
+  return oneLine.length > SNIPPET_LENGTH
+    ? `${oneLine.slice(0, SNIPPET_LENGTH - 1).trimEnd()}…`
+    : oneLine;
+}
