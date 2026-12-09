@@ -17,11 +17,8 @@ import {
   UserRole,
 } from "~/db/schema";
 import { formatPrice } from "~/lib/utils";
-import {
-  notifySafely,
-  type NotificationPerson,
-  type Notifications,
-} from "~/lib/notifications.server";
+import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { toNotificationPerson } from "~/lib/users.server";
 import {
   REFUND_COMPLETION_LIMIT,
   REFUND_WATCH_LIMIT_SECONDS,
@@ -358,15 +355,6 @@ export type Email = { to: string; subject: string; body: string };
 
 type User = typeof users.$inferSelect;
 
-function toPerson(user: User): NotificationPerson {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    avatarUrl: user.avatarUrl,
-  };
-}
-
 /** Every Platform Admin right now: role is read at trigger time. */
 function listPlatformAdmins(db: Queryable): User[] {
   return db
@@ -421,7 +409,7 @@ export async function raiseRefundRequest(
 
   await notifySafely(notifications, {
     kind: "refund-requested",
-    recipients: [toPerson(buyer)],
+    recipients: [toNotificationPerson(buyer)],
     sender: null,
     data: {
       refundRequestId: refundRequest.id,
@@ -437,8 +425,8 @@ export async function raiseRefundRequest(
     // A Platform Admin raising their own gets only the confirmation above.
     recipients: listPlatformAdmins(db)
       .filter((platformAdmin) => platformAdmin.id !== buyer.id)
-      .map(toPerson),
-    sender: toPerson(buyer),
+      .map(toNotificationPerson),
+    sender: toNotificationPerson(buyer),
     data: {
       refundRequestId: refundRequest.id,
       purchaseId: purchase.id,
@@ -833,8 +821,8 @@ async function notifyDecision(
 
   const { refundRequest, purchase, courseTitle, buyer, decider } = decided;
   const common = {
-    recipients: [toPerson(buyer)],
-    sender: decider ? toPerson(decider) : null,
+    recipients: [toNotificationPerson(buyer)],
+    sender: decider ? toNotificationPerson(decider) : null,
   };
   const data = {
     refundRequestId,

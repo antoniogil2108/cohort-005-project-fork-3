@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { UserRole, users } from "~/db/schema";
-import type { Db } from "~/db";
+import type { Db, Queryable } from "~/db";
 import {
   syncUserSafely,
   type NotificationPerson,
@@ -18,13 +18,23 @@ import {
 
 type User = typeof users.$inferSelect;
 
-function personOf(user: User): NotificationPerson {
+/** A user as Notifications name them: who they are, never their role. */
+export function toNotificationPerson(user: User): NotificationPerson {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     avatarUrl: user.avatarUrl,
   };
+}
+
+/** `toNotificationPerson` by id, or undefined if there's no such user. */
+export function getNotificationPerson(
+  db: Queryable,
+  userId: number
+): NotificationPerson | undefined {
+  const user = db.select().from(users).where(eq(users.id, userId)).get();
+  return user && toNotificationPerson(user);
 }
 
 /**
@@ -45,7 +55,7 @@ export async function signUp(
     .values({ name, email, role: UserRole.Student, avatarUrl: null })
     .returning()
     .get();
-  await syncUserSafely(notifications, personOf(user));
+  await syncUserSafely(notifications, toNotificationPerson(user));
   return { user, created: true };
 }
 
@@ -68,7 +78,7 @@ export async function updateProfile(
     .returning()
     .get();
   if (before?.name !== user.name) {
-    await syncUserSafely(notifications, personOf(user));
+    await syncUserSafely(notifications, toNotificationPerson(user));
   }
   return user;
 }
@@ -86,7 +96,7 @@ export async function syncAllUsers(
   let synced = 0;
   for (const user of db.select().from(users).all()) {
     try {
-      await notifications.syncUser(personOf(user));
+      await notifications.syncUser(toNotificationPerson(user));
       synced++;
     } catch (error) {
       console.error(`[notifications] Failed to sync user ${user.id}`, error);
@@ -110,6 +120,6 @@ export async function updateUserAsAdmin(
     .where(eq(users.id, userId))
     .returning()
     .get();
-  await syncUserSafely(notifications, personOf(user));
+  await syncUserSafely(notifications, toNotificationPerson(user));
   return user;
 }

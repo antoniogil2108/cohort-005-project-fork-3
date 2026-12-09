@@ -2,7 +2,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { coupons, courses, purchases } from "~/db/schema";
 import {
   findEnrollment,
-  getNotificationPerson,
   insertEnrollment,
   notifyEnrollment,
   type Enrollment,
@@ -10,6 +9,7 @@ import {
 import type { Db } from "~/db";
 import { getSeatAvailability } from "~/lib/refunds.server";
 import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { getNotificationPerson } from "~/lib/users.server";
 
 // ─── Seat claiming ───
 // A Student claiming a Seat on a Team Licence, which gives them an Enrollment.

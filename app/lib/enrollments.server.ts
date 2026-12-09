@@ -1,11 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { courses, enrollments, users } from "~/db/schema";
+import { courses, enrollments } from "~/db/schema";
 import type { Db, Queryable } from "~/db";
-import {
-  notifySafely,
-  type NotificationPerson,
-  type Notifications,
-} from "~/lib/notifications.server";
+import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { getNotificationPerson } from "~/lib/users.server";
 
 // ─── Enrollment ───
 // Giving a Student their Enrollment on a course, from an Individual Purchase or
@@ -106,21 +103,4 @@ export async function notifyEnrollment(
     },
     idempotencyKey: `enrollment-created:${enrollment.id}`,
   });
-}
-
-/** A user as Notifications name them, or undefined if there's no such user. */
-export function getNotificationPerson(
-  db: Queryable,
-  userId: number
-): NotificationPerson | undefined {
-  return db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      avatarUrl: users.avatarUrl,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get();
 }
