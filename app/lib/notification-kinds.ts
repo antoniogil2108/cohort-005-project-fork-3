@@ -109,6 +109,12 @@ export const notificationCategories = [
 
 export type NotificationCategory = (typeof notificationCategories)[number];
 
+/**
+ * Where a Notification is delivered. Preferences are stored per category and
+ * channel; v1 has only the Notification Feed.
+ */
+export type NotificationChannel = "feed";
+
 /** On or off, per category, for the Notification Feed. */
 export type NotificationPreferences = Record<NotificationCategory, boolean>;
 

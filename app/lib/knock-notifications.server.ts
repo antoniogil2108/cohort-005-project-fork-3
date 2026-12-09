@@ -4,6 +4,7 @@ import Knock, { signUserToken } from "@knocklabs/node";
 import {
   defaultNotificationPreferences,
   notificationCategories,
+  type NotificationChannel,
   type NotificationKind,
   type NotificationPreferences,
 } from "~/lib/notification-kinds";
@@ -54,8 +55,44 @@ function knockUser(person: NotificationPerson) {
 /** Every user's preferences live in Knock's `default` preference set. */
 const PREFERENCE_SET = "default";
 
-/** Cadence's Notification Feed is Knock's in-app feed channel type. */
-const FEED_CHANNEL_TYPE = "in_app_feed";
+type KnockPreferenceSet = Awaited<ReturnType<Knock["users"]["getPreferences"]>>;
+/** A category's value in a Knock preference set. */
+type KnockCategorySetting = NonNullable<KnockPreferenceSet["categories"]>[string];
+type KnockChannelType = keyof NonNullable<
+  Exclude<KnockCategorySetting, boolean>["channel_types"]
+>;
+
+/** Cadence channel → Knock channel type. */
+const CHANNEL_TYPES: Record<NotificationChannel, KnockChannelType> = {
+  feed: "in_app_feed",
+};
+const FEED_CHANNEL_TYPE = CHANNEL_TYPES.feed;
+
+/**
+ * Whether a category is on for a channel type. Knock treats a category with
+ * no setting for that channel type as on, and so does a conditional setting
+ * here (Cadence never writes one).
+ */
+function isOn(setting: KnockCategorySetting, channelType: KnockChannelType) {
+  if (typeof setting === "boolean") return setting;
+  const value = setting.channel_types?.[channelType];
+  return typeof value === "boolean" ? value : true;
+}
+
+/** `setting` with one channel type turned on or off, keeping the rest. */
+function withChannelType(
+  setting: KnockCategorySetting | undefined,
+  channelType: KnockChannelType,
+  enabled: boolean
+): KnockCategorySetting {
+  if (setting === undefined || typeof setting === "boolean") {
+    return { channel_types: { [channelType]: enabled } };
+  }
+  return {
+    ...setting,
+    channel_types: { ...setting.channel_types, [channelType]: enabled },
+  };
+}
 
 /**
  * Cadence preferences → Knock categories. The category keys are already the
@@ -79,6 +116,14 @@ export function knockNotifications(
   config: KnockConfig,
   knock: Knock = new Knock({ apiKey: config.secretKey })
 ): Notifications {
+  /** The user's `default` set, or null when Knock doesn't know the user. */
+  async function readPreferenceSet(id: string) {
+    return knock.users.getPreferences(id, PREFERENCE_SET).catch((error: unknown) => {
+      if (isNotFound(error)) return null;
+      throw error;
+    });
+  }
+
   return {
     async notify({ kind, recipients, sender, data, idempotencyKey }) {
       if (recipients.length === 0) return;
@@ -101,18 +146,51 @@ export function knockNotifications(
       // Setting preferences replaces the whole set, so write the defaults
       // only when the user has none of Cadence's categories: never overwrite
       // their own choices. Keys Cadence doesn't use don't count.
-      const existing = await knock.users
-        .getPreferences(id, PREFERENCE_SET)
-        .catch((error: unknown) => {
-          if (isNotFound(error)) return null;
-          throw error;
-        });
+      const existing = await readPreferenceSet(id);
       const categories = existing?.categories ?? {};
       if (notificationCategories.some((category) => category in categories)) {
         return;
       }
       await knock.users.setPreferences(id, PREFERENCE_SET, {
         categories: knockCategories(defaultNotificationPreferences),
+      });
+    },
+
+    async getPreferences(userId) {
+      const categories = (await readPreferenceSet(String(userId)))?.categories ?? {};
+      const preferences = { ...defaultNotificationPreferences };
+      for (const category of notificationCategories) {
+        const setting = categories[category];
+        if (setting !== undefined) {
+          preferences[category] = isOn(setting, FEED_CHANNEL_TYPE);
+        }
+      }
+      return preferences;
+    },
+
+    // Setting preferences replaces the whole set, so read it and write it back
+    // with the one change. Cadence's categories the user has no setting for
+    // are written as their defaults, so a missing Enrollments doesn't read as
+    // on in Knock. Everything else in the set is kept as it was.
+    async setPreference(userId, category, channel, enabled) {
+      const id = String(userId);
+      const existing: Partial<KnockPreferenceSet> =
+        (await readPreferenceSet(id)) ?? {};
+      const categories: Record<string, KnockCategorySetting> = {
+        ...knockCategories(defaultNotificationPreferences),
+        ...existing.categories,
+      };
+      categories[category] = withChannelType(
+        categories[category],
+        CHANNEL_TYPES[channel],
+        enabled
+      );
+      await knock.users.setPreferences(id, PREFERENCE_SET, {
+        categories,
+        channel_types: existing.channel_types,
+        channels: existing.channels,
+        workflows: existing.workflows,
+        commercial_subscribed: existing.commercial_subscribed,
       });
     },
 
