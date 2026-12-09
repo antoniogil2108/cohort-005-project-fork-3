@@ -24,6 +24,10 @@ import type {
 const WORKFLOW_KEYS: Record<NotificationKind, string> = {
   "discussion-question": "discussion-question",
   "discussion-reply": "discussion-reply",
+  "refund-requested": "refund-requested",
+  "refund-request-opened": "refund-request-opened",
+  "refund-approved": "refund-approved",
+  "refund-declined": "refund-declined",
 };
 
 /** Lifetime of a signed user token for the browser feed. */

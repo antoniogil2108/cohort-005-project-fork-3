@@ -1,9 +1,11 @@
 import {
   isNotificationKind,
   notificationDataSchemas,
+  snippetOf,
   type NotificationData,
   type NotificationKind,
 } from "~/lib/notification-kinds";
+import { formatPrice } from "~/lib/utils";
 
 // ─── Notification Feed (browser) ───
 // Cadence's interface to a person's Notification Feed. The feed components
@@ -104,6 +106,10 @@ export type NotificationCategory = "discussion" | "refund" | "team" | "enrollmen
 const notificationCategories: Record<NotificationKind, NotificationCategory> = {
   "discussion-question": "discussion",
   "discussion-reply": "discussion",
+  "refund-requested": "refund",
+  "refund-request-opened": "refund",
+  "refund-approved": "refund",
+  "refund-declined": "refund",
 };
 
 export type NotificationRow = {
@@ -141,6 +147,39 @@ function rowText(
         title: `${sender?.name ?? "Someone"} replied to your question on ${data.lessonTitle}`,
         snippet: data.snippet,
         href: `/courses/${data.courseSlug}/lessons/${data.lessonId}#comment-${data.commentId}`,
+      };
+    }
+    case "refund-requested": {
+      const { data } = notification;
+      return {
+        title: `Your refund request for ${data.courseTitle} is under review`,
+        snippet: `We'll let you know when it's decided. The refund is for ${formatPrice(data.amount)}.`,
+        href: null,
+      };
+    }
+    case "refund-request-opened": {
+      const { data, sender } = notification;
+      return {
+        title: `${sender?.name ?? "Someone"} asked for a ${formatPrice(data.amount)} refund on ${data.courseTitle}`,
+        snippet: snippetOf(data.reason),
+        href: "/admin/refunds",
+      };
+    }
+    case "refund-approved": {
+      const { data } = notification;
+      const refunded = `${formatPrice(data.amount)} is on its way back to you.`;
+      return {
+        title: `Your refund request for ${data.courseTitle} was approved`,
+        snippet: data.note ? `${refunded} ${snippetOf(data.note)}` : refunded,
+        href: null,
+      };
+    }
+    case "refund-declined": {
+      const { data } = notification;
+      return {
+        title: `Your refund request for ${data.courseTitle} was declined`,
+        snippet: `${snippetOf(data.note)} You can raise a new refund request if something changes.`,
+        href: null,
       };
     }
   }
