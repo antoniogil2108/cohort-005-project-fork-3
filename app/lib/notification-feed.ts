@@ -5,6 +5,7 @@ import {
   type NotificationData,
   type NotificationKind,
 } from "~/lib/notification-kinds";
+import type { z } from "zod";
 import { formatPrice } from "~/lib/utils";
 
 // ─── Notification Feed (browser) ───
@@ -13,9 +14,9 @@ import { formatPrice } from "~/lib/utils";
 // the only code that touches `@knocklabs/client`.
 //
 // One feed per signed-in person: it holds one live connection, and `dispose`
-// closes it. When the person picked in DevUI changes, dispose the old feed and open a new
-// one with the new credentials. Nothing polls: live updates arrive through
-// `subscribe`.
+// closes it. When the person picked in DevUI changes, dispose the old feed and
+// open a new one with the new credentials. Nothing polls: live updates arrive
+// through `subscribe`.
 
 /** What the server hands the browser so it can open the feed. */
 export type NotificationFeedCredentials = {
@@ -42,9 +43,18 @@ type FeedNotificationFor<K extends NotificationKind> = {
   readAt: string | null;
 };
 
-export type FeedNotification = {
-  [K in NotificationKind]: FeedNotificationFor<K>;
-}[NotificationKind];
+/** A Notification of kind `K`; one of any kind when `K` is left out. */
+export type FeedNotification<K extends NotificationKind = NotificationKind> = {
+  [P in K]: FeedNotificationFor<P>;
+}[K];
+
+/**
+ * Each kind's schema, typed by kind, so a schema looked up by a generic kind
+ * parses to that kind's data.
+ */
+const dataSchemas: {
+  [K in NotificationKind]: z.ZodType<NotificationData[K]>;
+} = notificationDataSchemas;
 
 /**
  * Builds a `FeedNotification` from data stored with the vendor, which carries
@@ -57,11 +67,17 @@ export function toFeedNotification(
 ): FeedNotification | null {
   const kind = rawData.kind;
   if (!isNotificationKind(kind)) return null;
-  const parsed = notificationDataSchemas[kind].safeParse(rawData);
+  return parseFeedNotification(kind, fields, rawData);
+}
+
+function parseFeedNotification<K extends NotificationKind>(
+  kind: K,
+  fields: Omit<FeedNotification, "kind" | "data">,
+  rawData: Record<string, unknown>
+): FeedNotification<K> | null {
+  const parsed = dataSchemas[kind].safeParse(rawData);
   if (!parsed.success) return null;
-  // `data` was parsed with `kind`'s own schema, so they match. TypeScript
-  // can't follow that through the lookup by key.
-  return { ...fields, kind, data: parsed.data } as FeedNotification;
+  return { ...fields, kind, data: parsed.data };
 }
 
 export type FeedCounts = {

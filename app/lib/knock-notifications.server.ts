@@ -108,7 +108,12 @@ function knockCategories(preferences: NotificationPreferences) {
 }
 
 function isNotFound(error: unknown) {
-  return (error as { status?: unknown } | null)?.status === 404;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  );
 }
 
 /** `knock` is for tests to hand in a stand-in client. */

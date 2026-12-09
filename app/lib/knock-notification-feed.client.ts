@@ -119,8 +119,9 @@ export function knockNotificationFeed(
     async markRead(ids) {
       // Knock rejects a batch status update with no ids (422).
       if (ids.length === 0) return;
-      // Knock only reads `id` from each item.
-      await feed.markAsRead(ids.map((id) => ({ id }) as FeedItem));
+      // By message id: the same request `feed.markAsRead` makes, without
+      // needing whole `FeedItem`s for ones this adapter may not hold.
+      await knock.messages.batchUpdateStatuses(ids, "read");
     },
 
     // Bulk by channel: covers Notifications that haven't been loaded.
