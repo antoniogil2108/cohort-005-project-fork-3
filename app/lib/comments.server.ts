@@ -1,22 +1,36 @@
 import { eq } from "drizzle-orm";
-import { comments, courses, lessons, modules } from "~/db/schema";
+import { comments, courses, lessons, modules, users } from "~/db/schema";
 import type { Db } from "~/lib/refunds.server";
 import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from "~/lib/comments";
+import { snippetOf } from "~/lib/notification-kinds";
+import {
+  notifySafely,
+  type NotificationPerson,
+  type Notifications,
+} from "~/lib/notifications.server";
 
 // ─── Discussion comments ───
 // Posting a Discussion Question or a Discussion Reply, and soft-deleting one.
 // Both the lesson page and the instructor questions page post through here.
 //
-// Every function takes the database first, so tests can hand in an in-memory
-// one. Uses positional parameters (project convention).
+// Every function takes the database first (and Notifications next, where it
+// sends any), so tests can hand in an in-memory database and the fake
+// Notifications. Uses positional parameters (project convention).
 
 export function getCommentById(db: Db, commentId: number) {
   return db.select().from(comments).where(eq(comments.id, commentId)).get();
 }
 
+type CourseForLesson = NonNullable<ReturnType<typeof getCourseForLesson>>;
+
 function getCourseForLesson(db: Db, lessonId: number) {
   return db
-    .select({ courseId: courses.id, instructorId: courses.instructorId })
+    .select({
+      courseId: courses.id,
+      courseSlug: courses.slug,
+      instructorId: courses.instructorId,
+      lessonTitle: lessons.title,
+    })
     .from(lessons)
     .innerJoin(modules, eq(lessons.moduleId, modules.id))
     .innerJoin(courses, eq(modules.courseId, courses.id))
@@ -42,8 +56,9 @@ export function assertValidCommentBody(body: string) {
  * Discussion Question on the same lesson). Throws an Error with a message the
  * user can act on when the comment isn't allowed.
  */
-export function createComment(
+export async function createComment(
   db: Db,
+  notifications: Notifications,
   userId: number,
   lessonId: number,
   parentId: number | null,
@@ -57,8 +72,8 @@ export function createComment(
     throw new Error("Lesson not found");
   }
 
+  const parent = parentId === null ? null : getCommentById(db, parentId);
   if (parentId !== null) {
-    const parent = getCommentById(db, parentId);
     if (!parent) {
       throw new Error("Parent comment not found");
     }
@@ -70,7 +85,7 @@ export function createComment(
     }
   }
 
-  return db
+  const comment = db
     .insert(comments)
     .values({
       userId,
@@ -81,6 +96,60 @@ export function createComment(
     })
     .returning()
     .get();
+
+  if (parent) {
+    await notifyDiscussionReply(db, notifications, comment, parent, course);
+  }
+
+  return comment;
+}
+
+type Comment = NonNullable<ReturnType<typeof getCommentById>>;
+
+function getPerson(db: Db, userId: number): NotificationPerson | undefined {
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      avatarUrl: users.avatarUrl,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
+}
+
+/**
+ * Tells the Discussion Question's author about a reply. Only the author is
+ * notified, never a reply's own author, and never others in the thread.
+ */
+async function notifyDiscussionReply(
+  db: Db,
+  notifications: Notifications,
+  reply: Comment,
+  question: Comment,
+  course: CourseForLesson
+) {
+  if (reply.userId === question.userId) return;
+
+  const recipient = getPerson(db, question.userId);
+  const sender = getPerson(db, reply.userId);
+  if (!recipient || !sender) return;
+
+  await notifySafely(notifications, {
+    kind: "discussion-reply",
+    recipients: [recipient],
+    sender,
+    data: {
+      commentId: reply.id,
+      questionId: question.id,
+      courseSlug: course.courseSlug,
+      lessonId: reply.lessonId,
+      lessonTitle: course.lessonTitle,
+      snippet: snippetOf(reply.body),
+    },
+    idempotencyKey: `discussion-reply:${reply.id}`,
+  });
 }
 
 /**

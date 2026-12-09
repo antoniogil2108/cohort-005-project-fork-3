@@ -1,0 +1,114 @@
+import type { NotificationData, NotificationKind } from "~/lib/notification-kinds";
+import type { NotificationFeedCredentials } from "~/lib/notification-feed";
+import { knockNotificationsFromEnv } from "~/lib/knock-notifications.server";
+
+// ─── Notifications ───
+// Cadence's way to send Notifications, shaped like `MailTransport`. Services
+// take a `Notifications` as a parameter, right after `db`, so tests hand in the
+// in-memory fake.
+//
+// Adapters:
+// - Knock (`knock-notifications.server.ts`): the real one. Only that file
+//   knows about Knock.
+// - `fakeNotifications()`: records every call, for vitest.
+// - `loggingNotifications()`: logs instead of sending. Used when the Knock
+//   secret key is missing, like the `.outbox` mail fallback. The browser then
+//   gets no feed credentials and the Notification Feed stays empty.
+//
+// Sending is best-effort: callers trigger after their write commits and use
+// `notifySafely`, so a failed Notification never fails the domain action.
+
+/** A Cadence user, with the identity the vendor upserts inline on send. */
+export type NotificationPerson = {
+  id: number;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+};
+
+type TriggerFor<K extends NotificationKind> = {
+  kind: K;
+  recipients: NotificationPerson[];
+  /** Who caused it. Null when Cadence itself sends it. */
+  sender: NotificationPerson | null;
+  data: NotificationData[K];
+  /** One per domain event, e.g. `discussion-reply:<commentId>`. */
+  idempotencyKey: string;
+};
+
+export type NotificationTrigger = {
+  [K in NotificationKind]: TriggerFor<K>;
+}[NotificationKind];
+
+export interface Notifications {
+  notify(notification: NotificationTrigger): Promise<void>;
+  /**
+   * Signs a user token (RS256, subject = the Cadence user id) and bundles it
+   * with what the browser's Notification Feed needs. Null when the feed is
+   * off (no vendor keys).
+   */
+  signUserToken(userId: number): Promise<NotificationFeedCredentials | null>;
+}
+
+/**
+ * Sends a Notification, catching and logging any failure. Use it after the
+ * domain write has committed: Notifications must never fail the action.
+ */
+export async function notifySafely(
+  notifications: Notifications,
+  notification: NotificationTrigger
+): Promise<void> {
+  try {
+    await notifications.notify(notification);
+  } catch (error) {
+    console.error(
+      `[notifications] Failed to send ${notification.kind} (${notification.idempotencyKey})`,
+      error
+    );
+  }
+}
+
+/** Records every Notification in `sent`. Replace `notify` to make it fail. */
+export function fakeNotifications(): Notifications & {
+  sent: NotificationTrigger[];
+} {
+  const sent: NotificationTrigger[] = [];
+  return {
+    sent,
+    async notify(notification) {
+      sent.push(notification);
+    },
+    async signUserToken(userId) {
+      return {
+        userId,
+        userToken: `fake-token-${userId}`,
+        publicKey: "fake-public-key",
+        channelId: "fake-channel",
+      };
+    },
+  };
+}
+
+export function loggingNotifications(): Notifications {
+  return {
+    async notify(notification) {
+      console.info(
+        `[notifications] ${notification.kind} → ${notification.recipients
+          .map((r) => r.id)
+          .join(", ")} (${notification.idempotencyKey})`,
+        notification.data
+      );
+    },
+    async signUserToken() {
+      return null;
+    },
+  };
+}
+
+let defaultInstance: Notifications | undefined;
+
+/** Knock when its keys are configured, otherwise the logging adapter. */
+export function defaultNotifications(): Notifications {
+  defaultInstance ??= knockNotificationsFromEnv() ?? loggingNotifications();
+  return defaultInstance;
+}
