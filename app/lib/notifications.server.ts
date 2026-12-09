@@ -1,5 +1,7 @@
 import {
   defaultNotificationPreferences,
+  type NotificationCategory,
+  type NotificationChannel,
   type NotificationData,
   type NotificationKind,
   type NotificationPreferences,
@@ -59,6 +61,21 @@ export interface Notifications {
    * preferences yet. Role is never synced.
    */
   syncUser(person: NotificationPerson): Promise<void>;
+  /**
+   * The user's preferences on the Notification Feed. A category they have no
+   * preference for reads as its default.
+   */
+  getPreferences(userId: number): Promise<NotificationPreferences>;
+  /**
+   * Turns one category on or off on one channel. Reads the user's preferences
+   * and merges the change, so every other preference stays as it was.
+   */
+  setPreference(
+    userId: number,
+    category: NotificationCategory,
+    channel: NotificationChannel,
+    enabled: boolean
+  ): Promise<void>;
   /**
    * Signs a user token (RS256, subject = the Cadence user id) and bundles it
    * with what the browser's Notification Feed needs. Null when the feed is
@@ -150,6 +167,16 @@ export function fakeNotifications(): Notifications & {
         preferences.set(person.id, { ...defaultNotificationPreferences });
       }
     },
+    async getPreferences(userId) {
+      return { ...defaultNotificationPreferences, ...preferences.get(userId) };
+    },
+    async setPreference(userId, category, _channel, enabled) {
+      preferences.set(userId, {
+        ...defaultNotificationPreferences,
+        ...preferences.get(userId),
+        [category]: enabled,
+      });
+    },
     async signUserToken(userId) {
       return {
         userId,
@@ -176,6 +203,14 @@ export function loggingNotifications(): Notifications {
     },
     async syncUser(person) {
       console.info(`[notifications] sync user ${person.id} (${person.email})`);
+    },
+    async getPreferences() {
+      return { ...defaultNotificationPreferences };
+    },
+    async setPreference(userId, category, channel, enabled) {
+      console.info(
+        `[notifications] user ${userId}: ${category} on ${channel} → ${enabled ? "on" : "off"}`
+      );
     },
     async signUserToken() {
       return null;
