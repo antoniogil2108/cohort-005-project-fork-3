@@ -100,10 +100,13 @@ export interface NotificationFeed {
 // ─── Row text ───
 // Written by Cadence from the Notification's data, never by the vendor.
 
-/** Shown as the small icon inset on a row's avatar. */
-export type NotificationCategory = "discussion" | "refund" | "team" | "enrollment";
+/**
+ * Which small icon is inset on a row's avatar. Not the same as the
+ * preference `NotificationCategory` in `notification-kinds.ts`.
+ */
+export type NotificationIconGroup = "discussion" | "refund" | "team" | "enrollment";
 
-const notificationCategories: Record<NotificationKind, NotificationCategory> = {
+const notificationIconGroups: Record<NotificationKind, NotificationIconGroup> = {
   "discussion-question": "discussion",
   "discussion-reply": "discussion",
   "refund-requested": "refund",
@@ -115,7 +118,7 @@ const notificationCategories: Record<NotificationKind, NotificationCategory> = {
 };
 
 export type NotificationRow = {
-  category: NotificationCategory;
+  iconGroup: NotificationIconGroup;
   title: string;
   snippet: string;
   /** The most specific place in Cadence for it, if there is one. */
@@ -126,14 +129,14 @@ export function describeNotification(
   notification: FeedNotification
 ): NotificationRow {
   return {
-    category: notificationCategories[notification.kind],
+    iconGroup: notificationIconGroups[notification.kind],
     ...rowText(notification),
   };
 }
 
 function rowText(
   notification: FeedNotification
-): Omit<NotificationRow, "category"> {
+): Omit<NotificationRow, "iconGroup"> {
   switch (notification.kind) {
     case "discussion-question": {
       const { data, sender } = notification;

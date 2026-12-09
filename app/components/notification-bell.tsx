@@ -14,7 +14,7 @@ import { UserAvatar } from "~/components/user-avatar";
 import {
   describeNotification,
   type FeedNotification,
-  type NotificationCategory,
+  type NotificationIconGroup,
   type NotificationFeed,
   type NotificationFeedCredentials,
 } from "~/lib/notification-feed";
@@ -168,7 +168,7 @@ function timeAgo(iso: string) {
   return `${Math.floor(hours / 24)}d`;
 }
 
-const categoryIcons: Record<NotificationCategory, typeof Bell> = {
+const iconGroupIcons: Record<NotificationIconGroup, typeof Bell> = {
   discussion: MessageSquare,
   refund: Receipt,
   team: UsersRound,
@@ -186,7 +186,7 @@ function NotificationRow({
 }) {
   const row = describeNotification(notification);
   const unread = notification.readAt === null;
-  const CategoryIcon = categoryIcons[row.category];
+  const IconGroupIcon = iconGroupIcons[row.iconGroup];
 
   return (
     <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent">
@@ -209,7 +209,7 @@ function NotificationRow({
           </span>
         )}
         <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-popover text-muted-foreground ring-1 ring-border">
-          <CategoryIcon className="size-2.5" />
+          <IconGroupIcon className="size-2.5" />
         </span>
       </span>
       <button
