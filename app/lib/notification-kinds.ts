@@ -13,6 +13,14 @@ import { z } from "zod";
 // Add a kind by adding an entry to `notificationDataSchemas`.
 
 export const notificationDataSchemas = {
+  "discussion-question": z.object({
+    /** The Discussion Question that caused the Notification. */
+    commentId: z.number(),
+    courseSlug: z.string(),
+    lessonId: z.number(),
+    lessonTitle: z.string(),
+    snippet: z.string(),
+  }),
   "discussion-reply": z.object({
     /** The Discussion Reply that caused the Notification. */
     commentId: z.number(),

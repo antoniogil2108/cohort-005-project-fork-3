@@ -4,6 +4,7 @@ import type { Db } from "~/lib/refunds.server";
 import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from "~/lib/comments";
 import { snippetOf } from "~/lib/notification-kinds";
 import {
+  archiveForCommentSafely,
   notifySafely,
   type NotificationPerson,
   type Notifications,
@@ -99,6 +100,8 @@ export async function createComment(
 
   if (parent) {
     await notifyDiscussionReply(db, notifications, comment, parent, course);
+  } else {
+    await notifyDiscussionQuestion(db, notifications, comment, course);
   }
 
   return comment;
@@ -117,6 +120,37 @@ function getPerson(db: Db, userId: number): NotificationPerson | undefined {
     .from(users)
     .where(eq(users.id, userId))
     .get();
+}
+
+/**
+ * Tells the course's Instructor about a new Discussion Question, unless they
+ * asked it themselves. Anyone else's question counts, a Platform Admin's too.
+ */
+async function notifyDiscussionQuestion(
+  db: Db,
+  notifications: Notifications,
+  question: Comment,
+  course: CourseForLesson
+) {
+  if (question.userId === course.instructorId) return;
+
+  const recipient = getPerson(db, course.instructorId);
+  const sender = getPerson(db, question.userId);
+  if (!recipient || !sender) return;
+
+  await notifySafely(notifications, {
+    kind: "discussion-question",
+    recipients: [recipient],
+    sender,
+    data: {
+      commentId: question.id,
+      courseSlug: course.courseSlug,
+      lessonId: question.lessonId,
+      lessonTitle: course.lessonTitle,
+      snippet: snippetOf(question.body),
+    },
+    idempotencyKey: `discussion-question:${question.id}`,
+  });
 }
 
 /**
@@ -155,9 +189,13 @@ async function notifyDiscussionReply(
 /**
  * Soft-deletes a comment. Its author may delete it, and so may staff
  * (the course's Instructor or a Platform Admin). Deleting twice is harmless.
+ *
+ * Archives the comment's own Notifications so they leave the feed. A deleted
+ * question's replies keep theirs.
  */
-export function deleteComment(
+export async function deleteComment(
   db: Db,
+  notifications: Notifications,
   commentId: number,
   userId: number,
   isStaff: boolean,
@@ -174,10 +212,14 @@ export function deleteComment(
     return existing;
   }
 
-  return db
+  const deleted = db
     .update(comments)
     .set({ deletedAt: now.toISOString() })
     .where(eq(comments.id, commentId))
     .returning()
     .get();
+
+  await archiveForCommentSafely(notifications, commentId);
+
+  return deleted;
 }
