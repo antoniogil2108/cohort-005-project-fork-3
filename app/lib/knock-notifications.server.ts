@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import Knock, { signUserToken } from "@knocklabs/node";
-import type { NotificationKind } from "~/lib/notification-kinds";
+import {
+  defaultNotificationPreferences,
+  notificationCategories,
+  type NotificationKind,
+  type NotificationPreferences,
+} from "~/lib/notification-kinds";
 import type {
   NotificationPerson,
   Notifications,
@@ -40,9 +45,34 @@ function knockUser(person: NotificationPerson) {
   };
 }
 
-export function knockNotifications(config: KnockConfig): Notifications {
-  const knock = new Knock({ apiKey: config.secretKey });
+/** Every user's preferences live in Knock's `default` preference set. */
+const PREFERENCE_SET = "default";
 
+/** Cadence's Notification Feed is Knock's in-app feed channel type. */
+const FEED_CHANNEL_TYPE = "in_app_feed";
+
+/**
+ * Cadence preferences → Knock categories. The category keys are already the
+ * Knock workflow category keys.
+ */
+function knockCategories(preferences: NotificationPreferences) {
+  return Object.fromEntries(
+    notificationCategories.map((category) => [
+      category,
+      { channel_types: { [FEED_CHANNEL_TYPE]: preferences[category] } },
+    ])
+  );
+}
+
+function isNotFound(error: unknown) {
+  return (error as { status?: unknown } | null)?.status === 404;
+}
+
+/** `knock` is for tests to hand in a stand-in client. */
+export function knockNotifications(
+  config: KnockConfig,
+  knock: Knock = new Knock({ apiKey: config.secretKey })
+): Notifications {
   return {
     async notify({ kind, recipients, sender, data, idempotencyKey }) {
       if (recipients.length === 0) return;
@@ -56,6 +86,28 @@ export function knockNotifications(config: KnockConfig): Notifications {
         },
         { idempotencyKey }
       );
+    },
+
+    async syncUser(person) {
+      const { id, ...identity } = knockUser(person);
+      await knock.users.update(id, identity);
+
+      // Setting preferences replaces the whole set, so write the defaults
+      // only when the user has none of Cadence's categories: never overwrite
+      // their own choices. Keys Cadence doesn't use don't count.
+      const existing = await knock.users
+        .getPreferences(id, PREFERENCE_SET)
+        .catch((error: unknown) => {
+          if (isNotFound(error)) return null;
+          throw error;
+        });
+      const categories = existing?.categories ?? {};
+      if (notificationCategories.some((category) => category in categories)) {
+        return;
+      }
+      await knock.users.setPreferences(id, PREFERENCE_SET, {
+        categories: knockCategories(defaultNotificationPreferences),
+      });
     },
 
     // Finds the messages by their trigger data. `commentId` sits at the top

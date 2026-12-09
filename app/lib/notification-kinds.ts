@@ -42,6 +42,35 @@ export function isNotificationKind(value: unknown): value is NotificationKind {
   return typeof value === "string" && Object.hasOwn(notificationDataSchemas, value);
 }
 
+// ─── Notification categories ───
+// The categories people turn on or off on /settings. Each Notification kind
+// belongs to one. The keys are also the Knock workflow categories, so they
+// must match the categories set on the workflows in the Knock dashboard.
+
+export const notificationCategories = [
+  "refund-request-updates",
+  "open-refund-requests",
+  "seat-claims",
+  "enrollments",
+  "discussion-questions",
+  "discussion-replies",
+] as const;
+
+export type NotificationCategory = (typeof notificationCategories)[number];
+
+/** On or off, per category, for the Notification Feed. */
+export type NotificationPreferences = Record<NotificationCategory, boolean>;
+
+/** What every user starts with: all on except Enrollments. */
+export const defaultNotificationPreferences: NotificationPreferences = {
+  "refund-request-updates": true,
+  "open-refund-requests": true,
+  "seat-claims": true,
+  enrollments: false,
+  "discussion-questions": true,
+  "discussion-replies": true,
+};
+
 const SNIPPET_LENGTH = 140;
 
 /** A one-line excerpt of a comment body for a Notification row. */

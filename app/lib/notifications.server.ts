@@ -1,4 +1,9 @@
-import type { NotificationData, NotificationKind } from "~/lib/notification-kinds";
+import {
+  defaultNotificationPreferences,
+  type NotificationData,
+  type NotificationKind,
+  type NotificationPreferences,
+} from "~/lib/notification-kinds";
 import type { NotificationFeedCredentials } from "~/lib/notification-feed";
 import { knockNotificationsFromEnv } from "~/lib/knock-notifications.server";
 
@@ -49,6 +54,12 @@ export interface Notifications {
    */
   archiveForComment(commentId: number): Promise<void>;
   /**
+   * Upserts the user's identity (name, email, avatar) with the vendor, and
+   * writes `defaultNotificationPreferences` only if the user has no
+   * preferences yet. Role is never synced.
+   */
+  syncUser(person: NotificationPerson): Promise<void>;
+  /**
    * Signs a user token (RS256, subject = the Cadence user id) and bundles it
    * with what the browser's Notification Feed needs. Null when the feed is
    * off (no vendor keys).
@@ -93,23 +104,51 @@ export async function archiveForCommentSafely(
 }
 
 /**
- * Records every Notification in `sent` and every archived comment id in
- * `archivedComments`. Replace a method to make it fail.
+ * Syncs a user, catching and logging any failure. A failed sync must never
+ * fail the action that caused it (signup, a profile edit, the seed).
+ */
+export async function syncUserSafely(
+  notifications: Notifications,
+  person: NotificationPerson
+): Promise<void> {
+  try {
+    await notifications.syncUser(person);
+  } catch (error) {
+    console.error(`[notifications] Failed to sync user ${person.id}`, error);
+  }
+}
+
+/**
+ * Records every Notification in `sent`, every archived comment id in
+ * `archivedComments` and every sync in `synced`, and keeps each synced user's
+ * preferences in `preferences`. Replace a method to make it fail.
  */
 export function fakeNotifications(): Notifications & {
   sent: NotificationTrigger[];
   archivedComments: number[];
+  synced: NotificationPerson[];
+  preferences: Map<number, NotificationPreferences>;
 } {
   const sent: NotificationTrigger[] = [];
   const archivedComments: number[] = [];
+  const synced: NotificationPerson[] = [];
+  const preferences = new Map<number, NotificationPreferences>();
   return {
     sent,
     archivedComments,
+    synced,
+    preferences,
     async notify(notification) {
       sent.push(notification);
     },
     async archiveForComment(commentId) {
       archivedComments.push(commentId);
+    },
+    async syncUser(person) {
+      synced.push(person);
+      if (!preferences.has(person.id)) {
+        preferences.set(person.id, { ...defaultNotificationPreferences });
+      }
     },
     async signUserToken(userId) {
       return {
@@ -134,6 +173,9 @@ export function loggingNotifications(): Notifications {
     },
     async archiveForComment(commentId) {
       console.info(`[notifications] archive Notifications for comment ${commentId}`);
+    },
+    async syncUser(person) {
+      console.info(`[notifications] sync user ${person.id} (${person.email})`);
     },
     async signUserToken() {
       return null;
