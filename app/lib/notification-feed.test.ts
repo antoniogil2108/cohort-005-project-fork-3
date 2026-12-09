@@ -75,7 +75,7 @@ describe("describeNotification", () => {
     });
   });
 
-  it("shows an approval with the decision note", () => {
+  it("shows an approval with the decision note, linking to that Refund Request in Settings", () => {
     expect(
       describeNotification({
         id: "msg_4",
@@ -88,11 +88,11 @@ describe("describeNotification", () => {
       category: "refund",
       title: "Your refund request for Intro to TypeScript was approved",
       snippet: "$79.00 is on its way back to you. Sorry it wasn't for you.",
-      href: null,
+      href: "/settings#refund-request-7",
     });
   });
 
-  it("shows a decline with the decision note and that they can ask again", () => {
+  it("shows a decline with the decision note and that they can ask again, linking to that Refund Request in Settings", () => {
     expect(
       describeNotification({
         id: "msg_5",
@@ -106,7 +106,7 @@ describe("describeNotification", () => {
       title: "Your refund request for Intro to TypeScript was declined",
       snippet:
         "You finished the course. You can raise a new refund request if something changes.",
-      href: null,
+      href: "/settings#refund-request-7",
     });
   });
 

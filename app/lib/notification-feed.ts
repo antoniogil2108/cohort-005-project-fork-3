@@ -173,7 +173,7 @@ function rowText(
       return {
         title: `Your refund request for ${data.courseTitle} was approved`,
         snippet: data.note ? `${refunded} ${snippetOf(data.note)}` : refunded,
-        href: null,
+        href: refundRequestHref(data.refundRequestId),
       };
     }
     case "refund-declined": {
@@ -181,7 +181,7 @@ function rowText(
       return {
         title: `Your refund request for ${data.courseTitle} was declined`,
         snippet: `${snippetOf(data.note)} You can raise a new refund request if something changes.`,
-        href: null,
+        href: refundRequestHref(data.refundRequestId),
       };
     }
     case "seat-claimed": {
@@ -201,6 +201,14 @@ function rowText(
       };
     }
   }
+}
+
+/**
+ * The buyer's own Refund Request in the list on their Settings page, which
+ * shows every Refund Request they raised, Team Licences included.
+ */
+function refundRequestHref(refundRequestId: number) {
+  return `/settings#refund-request-${refundRequestId}`;
 }
 
 function seatsLeftText(seatsLeft: number) {
