@@ -116,6 +116,22 @@ export function knockNotificationFeed(
       return () => feed.off("items.received.realtime", onRealtime);
     },
 
+    async markRead(ids) {
+      // Knock rejects a batch status update with no ids (422).
+      if (ids.length === 0) return;
+      // Knock only reads `id` from each item.
+      await feed.markAsRead(ids.map((id) => ({ id }) as FeedItem));
+    },
+
+    // Bulk by channel: covers Notifications that haven't been loaded.
+    async markAllSeen() {
+      await feed.markAllAsSeen();
+    },
+
+    async markAllRead() {
+      await feed.markAllAsRead();
+    },
+
     dispose() {
       feed.dispose();
       knock.teardown();
