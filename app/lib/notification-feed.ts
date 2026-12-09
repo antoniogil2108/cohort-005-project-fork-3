@@ -5,6 +5,7 @@ import {
   type NotificationData,
   type NotificationKind,
 } from "~/lib/notification-kinds";
+import type { z } from "zod";
 import { formatPrice } from "~/lib/utils";
 
 // ─── Notification Feed (browser) ───
@@ -12,10 +13,10 @@ import { formatPrice } from "~/lib/utils";
 // use only this. The Knock adapter (`knock-notification-feed.client.ts`) is
 // the only code that touches `@knocklabs/client`.
 //
-// One feed per signed-in user: it holds one live connection, and `dispose`
-// closes it. When the DevUI user changes, dispose the old feed and open a new
-// one with the new credentials. Nothing polls: live updates arrive through
-// `subscribe`.
+// One feed per signed-in person: it holds one live connection, and `dispose`
+// closes it. When the person picked in DevUI changes, dispose the old feed and
+// open a new one with the new credentials. Nothing polls: live updates arrive
+// through `subscribe`.
 
 /** What the server hands the browser so it can open the feed. */
 export type NotificationFeedCredentials = {
@@ -42,9 +43,18 @@ type FeedNotificationFor<K extends NotificationKind> = {
   readAt: string | null;
 };
 
-export type FeedNotification = {
-  [K in NotificationKind]: FeedNotificationFor<K>;
-}[NotificationKind];
+/** A Notification of kind `K`; one of any kind when `K` is left out. */
+export type FeedNotification<K extends NotificationKind = NotificationKind> = {
+  [P in K]: FeedNotificationFor<P>;
+}[K];
+
+/**
+ * Each kind's schema, typed by kind, so a schema looked up by a generic kind
+ * parses to that kind's data.
+ */
+const dataSchemas: {
+  [K in NotificationKind]: z.ZodType<NotificationData[K]>;
+} = notificationDataSchemas;
 
 /**
  * Builds a `FeedNotification` from data stored with the vendor, which carries
@@ -57,11 +67,17 @@ export function toFeedNotification(
 ): FeedNotification | null {
   const kind = rawData.kind;
   if (!isNotificationKind(kind)) return null;
-  const parsed = notificationDataSchemas[kind].safeParse(rawData);
+  return parseFeedNotification(kind, fields, rawData);
+}
+
+function parseFeedNotification<K extends NotificationKind>(
+  kind: K,
+  fields: Omit<FeedNotification, "kind" | "data">,
+  rawData: Record<string, unknown>
+): FeedNotification<K> | null {
+  const parsed = dataSchemas[kind].safeParse(rawData);
   if (!parsed.success) return null;
-  // `data` was parsed with `kind`'s own schema, so they match. TypeScript
-  // can't follow that through the lookup by key.
-  return { ...fields, kind, data: parsed.data } as FeedNotification;
+  return { ...fields, kind, data: parsed.data };
 }
 
 export type FeedCounts = {
@@ -100,10 +116,13 @@ export interface NotificationFeed {
 // ─── Row text ───
 // Written by Cadence from the Notification's data, never by the vendor.
 
-/** Shown as the small icon inset on a row's avatar. */
-export type NotificationCategory = "discussion" | "refund" | "team" | "enrollment";
+/**
+ * Which small icon is inset on a row's avatar. Not the same as the
+ * preference `NotificationCategory` in `notification-kinds.ts`.
+ */
+export type NotificationIconGroup = "discussion" | "refund" | "team" | "enrollment";
 
-const notificationCategories: Record<NotificationKind, NotificationCategory> = {
+const notificationIconGroups: Record<NotificationKind, NotificationIconGroup> = {
   "discussion-question": "discussion",
   "discussion-reply": "discussion",
   "refund-requested": "refund",
@@ -115,7 +134,7 @@ const notificationCategories: Record<NotificationKind, NotificationCategory> = {
 };
 
 export type NotificationRow = {
-  category: NotificationCategory;
+  iconGroup: NotificationIconGroup;
   title: string;
   snippet: string;
   /** The most specific place in Cadence for it, if there is one. */
@@ -126,14 +145,14 @@ export function describeNotification(
   notification: FeedNotification
 ): NotificationRow {
   return {
-    category: notificationCategories[notification.kind],
+    iconGroup: notificationIconGroups[notification.kind],
     ...rowText(notification),
   };
 }
 
 function rowText(
   notification: FeedNotification
-): Omit<NotificationRow, "category"> {
+): Omit<NotificationRow, "iconGroup"> {
   switch (notification.kind) {
     case "discussion-question": {
       const { data, sender } = notification;
@@ -173,7 +192,7 @@ function rowText(
       return {
         title: `Your refund request for ${data.courseTitle} was approved`,
         snippet: data.note ? `${refunded} ${snippetOf(data.note)}` : refunded,
-        href: null,
+        href: refundRequestHref(data.refundRequestId),
       };
     }
     case "refund-declined": {
@@ -181,7 +200,7 @@ function rowText(
       return {
         title: `Your refund request for ${data.courseTitle} was declined`,
         snippet: `${snippetOf(data.note)} You can raise a new refund request if something changes.`,
-        href: null,
+        href: refundRequestHref(data.refundRequestId),
       };
     }
     case "seat-claimed": {
@@ -201,6 +220,14 @@ function rowText(
       };
     }
   }
+}
+
+/**
+ * The buyer's own Refund Request in the list on their Settings page, which
+ * shows every Refund Request they raised, Team Licences included.
+ */
+function refundRequestHref(refundRequestId: number) {
+  return `/settings#refund-request-${refundRequestId}`;
 }
 
 function seatsLeftText(seatsLeft: number) {

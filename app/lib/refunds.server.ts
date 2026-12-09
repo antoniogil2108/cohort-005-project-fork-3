@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { alias } from "drizzle-orm/sqlite-core";
-import * as schema from "~/db/schema";
+import type { Db, Queryable } from "~/db";
 import {
   coupons,
   courses,
@@ -18,11 +17,8 @@ import {
   UserRole,
 } from "~/db/schema";
 import { formatPrice } from "~/lib/utils";
-import {
-  notifySafely,
-  type NotificationPerson,
-  type Notifications,
-} from "~/lib/notifications.server";
+import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { toNotificationPerson } from "~/lib/users.server";
 import {
   REFUND_COMPLETION_LIMIT,
   REFUND_WATCH_LIMIT_SECONDS,
@@ -42,10 +38,6 @@ import {
 // Raising and deciding send their Notifications only once the change has
 // committed, and a failed send is logged, never returned: the refund change
 // and the email the caller sends stand either way.
-
-export type Db = BetterSQLite3Database<typeof schema>;
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-export type Queryable = Db | Tx;
 
 type Purchase = typeof purchases.$inferSelect;
 type Seat = typeof coupons.$inferSelect;
@@ -363,15 +355,6 @@ export type Email = { to: string; subject: string; body: string };
 
 type User = typeof users.$inferSelect;
 
-function toPerson(user: User): NotificationPerson {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    avatarUrl: user.avatarUrl,
-  };
-}
-
 /** Every Platform Admin right now: role is read at trigger time. */
 function listPlatformAdmins(db: Queryable): User[] {
   return db
@@ -426,7 +409,7 @@ export async function raiseRefundRequest(
 
   await notifySafely(notifications, {
     kind: "refund-requested",
-    recipients: [toPerson(buyer)],
+    recipients: [toNotificationPerson(buyer)],
     sender: null,
     data: {
       refundRequestId: refundRequest.id,
@@ -439,8 +422,11 @@ export async function raiseRefundRequest(
 
   await notifySafely(notifications, {
     kind: "refund-request-opened",
-    recipients: listPlatformAdmins(db).map(toPerson),
-    sender: toPerson(buyer),
+    // A Platform Admin raising their own gets only the confirmation above.
+    recipients: listPlatformAdmins(db)
+      .filter((platformAdmin) => platformAdmin.id !== buyer.id)
+      .map(toNotificationPerson),
+    sender: toNotificationPerson(buyer),
     data: {
       refundRequestId: refundRequest.id,
       purchaseId: purchase.id,
@@ -835,8 +821,8 @@ async function notifyDecision(
 
   const { refundRequest, purchase, courseTitle, buyer, decider } = decided;
   const common = {
-    recipients: [toPerson(buyer)],
-    sender: decider ? toPerson(decider) : null,
+    recipients: [toNotificationPerson(buyer)],
+    sender: decider ? toNotificationPerson(decider) : null,
   };
   const data = {
     refundRequestId,

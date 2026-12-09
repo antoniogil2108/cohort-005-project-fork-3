@@ -12,7 +12,7 @@ import {
   type NotificationCategory,
 } from "~/lib/notification-kinds";
 import type { Notifications } from "~/lib/notifications.server";
-import type { Db } from "~/lib/refunds.server";
+import type { Db } from "~/db";
 
 // ─── Notification preferences ───
 // Which Notification categories a person can turn on or off on /settings, and

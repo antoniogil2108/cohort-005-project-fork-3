@@ -118,7 +118,7 @@ export type NotificationChannel = "feed";
 /** On or off, per category, for the Notification Feed. */
 export type NotificationPreferences = Record<NotificationCategory, boolean>;
 
-/** What every user starts with: all on except Enrollments. */
+/** What every person starts with: all on except Enrollments. */
 export const defaultNotificationPreferences: NotificationPreferences = {
   "refund-request-updates": true,
   "open-refund-requests": true,

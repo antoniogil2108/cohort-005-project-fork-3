@@ -52,7 +52,7 @@ function knockUser(person: NotificationPerson) {
   };
 }
 
-/** Every user's preferences live in Knock's `default` preference set. */
+/** Every person's preferences live in Knock's `default` preference set. */
 const PREFERENCE_SET = "default";
 
 type KnockPreferenceSet = Awaited<ReturnType<Knock["users"]["getPreferences"]>>;
@@ -108,7 +108,12 @@ function knockCategories(preferences: NotificationPreferences) {
 }
 
 function isNotFound(error: unknown) {
-  return (error as { status?: unknown } | null)?.status === 404;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  );
 }
 
 /** `knock` is for tests to hand in a stand-in client. */
@@ -116,7 +121,7 @@ export function knockNotifications(
   config: KnockConfig,
   knock: Knock = new Knock({ apiKey: config.secretKey })
 ): Notifications {
-  /** The user's `default` set, or null when Knock doesn't know the user. */
+  /** The person's `default` set, or null when Knock doesn't know them. */
   async function readPreferenceSet(id: string) {
     return knock.users.getPreferences(id, PREFERENCE_SET).catch((error: unknown) => {
       if (isNotFound(error)) return null;
@@ -144,7 +149,7 @@ export function knockNotifications(
       await knock.users.update(id, identity);
 
       // Setting preferences replaces the whole set, so write the defaults
-      // only when the user has none of Cadence's categories: never overwrite
+      // only when the person has none of Cadence's categories: never overwrite
       // their own choices. Keys Cadence doesn't use don't count.
       const existing = await readPreferenceSet(id);
       const categories = existing?.categories ?? {};
@@ -169,7 +174,7 @@ export function knockNotifications(
     },
 
     // Setting preferences replaces the whole set, so read it and write it back
-    // with the one change. Cadence's categories the user has no setting for
+    // with the one change. Cadence's categories the person has no setting for
     // are written as their defaults, so a missing Enrollments doesn't read as
     // on in Knock. Everything else in the set is kept as it was.
     async setPreference(userId, category, channel, enabled) {

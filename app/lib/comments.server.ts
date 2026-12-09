@@ -1,14 +1,14 @@
 import { eq } from "drizzle-orm";
-import { comments, courses, lessons, modules, users } from "~/db/schema";
-import type { Db } from "~/lib/refunds.server";
+import { comments, courses, lessons, modules } from "~/db/schema";
+import type { Db } from "~/db";
 import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from "~/lib/comments";
 import { snippetOf } from "~/lib/notification-kinds";
 import {
   archiveForCommentSafely,
   notifySafely,
-  type NotificationPerson,
   type Notifications,
 } from "~/lib/notifications.server";
+import { getNotificationPerson } from "~/lib/users.server";
 
 // ─── Discussion comments ───
 // Posting a Discussion Question or a Discussion Reply, and soft-deleting one.
@@ -109,19 +109,6 @@ export async function createComment(
 
 type Comment = NonNullable<ReturnType<typeof getCommentById>>;
 
-function getPerson(db: Db, userId: number): NotificationPerson | undefined {
-  return db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      avatarUrl: users.avatarUrl,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get();
-}
-
 /**
  * Tells the course's Instructor about a new Discussion Question, unless they
  * asked it themselves. Anyone else's question counts, a Platform Admin's too.
@@ -134,8 +121,8 @@ async function notifyDiscussionQuestion(
 ) {
   if (question.userId === course.instructorId) return;
 
-  const recipient = getPerson(db, course.instructorId);
-  const sender = getPerson(db, question.userId);
+  const recipient = getNotificationPerson(db, course.instructorId);
+  const sender = getNotificationPerson(db, question.userId);
   if (!recipient || !sender) return;
 
   await notifySafely(notifications, {
@@ -166,8 +153,8 @@ async function notifyDiscussionReply(
 ) {
   if (reply.userId === question.userId) return;
 
-  const recipient = getPerson(db, question.userId);
-  const sender = getPerson(db, reply.userId);
+  const recipient = getNotificationPerson(db, question.userId);
+  const sender = getNotificationPerson(db, reply.userId);
   if (!recipient || !sender) return;
 
   await notifySafely(notifications, {

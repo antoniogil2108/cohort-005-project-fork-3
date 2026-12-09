@@ -48,7 +48,7 @@ describe("enroll", () => {
 
     await expect(
       enroll(db, notifications, base.user.id, base.course.id, NOW)
-    ).rejects.toThrow("User is already enrolled in this course");
+    ).rejects.toThrow("Student is already enrolled in this course");
   });
 
   it("lets a Lapsed Student enroll again", async () => {
@@ -101,6 +101,12 @@ describe("Enrollment Notifications", () => {
         idempotencyKey: `enrollment-created:${enrollment.id}`,
       },
     ]);
+  });
+
+  it("doesn't tell the Instructor when they enroll on their own course", async () => {
+    await enroll(db, notifications, base.instructor.id, base.course.id, NOW);
+
+    expect(notifications.sent).toEqual([]);
   });
 
   it("tells the Instructor again when a Lapsed Student enrolls again", async () => {

@@ -2,13 +2,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import { coupons, courses, purchases } from "~/db/schema";
 import {
   findEnrollment,
-  getNotificationPerson,
   insertEnrollment,
   notifyEnrollment,
   type Enrollment,
 } from "~/lib/enrollments.server";
-import { getSeatAvailability, type Db } from "~/lib/refunds.server";
+import type { Db } from "~/db";
+import { getSeatAvailability } from "~/lib/refunds.server";
 import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { getNotificationPerson } from "~/lib/users.server";
 
 // ─── Seat claiming ───
 // A Student claiming a Seat on a Team Licence, which gives them an Enrollment.
@@ -48,11 +49,11 @@ export async function claimSeat(
 ): Promise<ClaimSeatResult> {
   const seat = getSeatByCode(db, code);
   if (!seat) {
-    return { ok: false, error: "Coupon not found" };
+    return { ok: false, error: "Seat not found" };
   }
 
   if (seat.redeemedByUserId !== null) {
-    return { ok: false, error: "Coupon has already been redeemed" };
+    return { ok: false, error: "This Seat has already been claimed" };
   }
 
   const availability = getSeatAvailability(db, seat);
@@ -77,7 +78,7 @@ export async function claimSeat(
     return {
       ok: false,
       error:
-        "This coupon can only be redeemed from the same country as the purchaser",
+        "This Seat can only be claimed from the country the Team Licence was bought in",
     };
   }
 
@@ -112,7 +113,9 @@ async function notifySeatClaimed(
     .innerJoin(courses, eq(purchases.courseId, courses.id))
     .where(eq(purchases.id, seat.purchaseId))
     .get();
-  if (!licence) return;
+  // Nobody is told about their own action: a Team Admin claiming a Seat on
+  // their own Team Licence already knows.
+  if (!licence || licence.buyerId === studentId) return;
 
   const teamAdmin = getNotificationPerson(db, licence.buyerId);
   const student = getNotificationPerson(db, studentId);

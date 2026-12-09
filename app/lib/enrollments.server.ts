@@ -1,11 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { courses, enrollments, users } from "~/db/schema";
-import type { Db, Queryable } from "~/lib/refunds.server";
-import {
-  notifySafely,
-  type NotificationPerson,
-  type Notifications,
-} from "~/lib/notifications.server";
+import { courses, enrollments } from "~/db/schema";
+import type { Db, Queryable } from "~/db";
+import { notifySafely, type Notifications } from "~/lib/notifications.server";
+import { getNotificationPerson } from "~/lib/users.server";
 
 // ─── Enrollment ───
 // Giving a Student their Enrollment on a course, from an Individual Purchase or
@@ -40,7 +37,7 @@ export function insertEnrollment(
   now: Date
 ): Enrollment {
   if (findEnrollment(db, userId, courseId)) {
-    throw new Error("User is already enrolled in this course");
+    throw new Error("Student is already enrolled in this course");
   }
 
   const course = db.select().from(courses).where(eq(courses.id, courseId)).get();
@@ -87,7 +84,9 @@ export async function notifyEnrollment(
     .from(courses)
     .where(eq(courses.id, enrollment.courseId))
     .get();
-  if (!course) return;
+  // Nobody is told about their own action: an Instructor enrolling on their
+  // own course already knows.
+  if (!course || course.instructorId === enrollment.userId) return;
 
   const instructor = getNotificationPerson(db, course.instructorId);
   const student = getNotificationPerson(db, enrollment.userId);
@@ -104,21 +103,4 @@ export async function notifyEnrollment(
     },
     idempotencyKey: `enrollment-created:${enrollment.id}`,
   });
-}
-
-/** A user as Notifications name them, or undefined if there's no such user. */
-export function getNotificationPerson(
-  db: Queryable,
-  userId: number
-): NotificationPerson | undefined {
-  return db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      avatarUrl: users.avatarUrl,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get();
 }

@@ -21,7 +21,7 @@ const discussionReply: FeedNotification = {
 describe("describeNotification", () => {
   it("shows a Discussion Reply under Discussion, linking to the reply on its lesson", () => {
     expect(describeNotification(discussionReply)).toEqual({
-      category: "discussion",
+      iconGroup: "discussion",
       title: "Ada Lovelace replied to your question on Generics",
       snippet: "Try a constraint on T.",
       href: "/courses/intro-to-ts/lessons/9#comment-42",
@@ -51,7 +51,7 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "refund",
+      iconGroup: "refund",
       title: "Your refund request for Intro to TypeScript is under review",
       snippet: "We'll let you know when it's decided. The refund is for $79.00.",
       href: null,
@@ -68,14 +68,14 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "refund",
+      iconGroup: "refund",
       title: "Ada Lovelace asked for a $79.00 refund on Intro to TypeScript",
       snippet: "Not what I expected.",
       href: "/admin/refunds",
     });
   });
 
-  it("shows an approval with the decision note", () => {
+  it("shows an approval with the decision note, linking to that Refund Request in Settings", () => {
     expect(
       describeNotification({
         id: "msg_4",
@@ -85,14 +85,14 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "refund",
+      iconGroup: "refund",
       title: "Your refund request for Intro to TypeScript was approved",
       snippet: "$79.00 is on its way back to you. Sorry it wasn't for you.",
-      href: null,
+      href: "/settings#refund-request-7",
     });
   });
 
-  it("shows a decline with the decision note and that they can ask again", () => {
+  it("shows a decline with the decision note and that they can ask again, linking to that Refund Request in Settings", () => {
     expect(
       describeNotification({
         id: "msg_5",
@@ -102,11 +102,11 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "refund",
+      iconGroup: "refund",
       title: "Your refund request for Intro to TypeScript was declined",
       snippet:
         "You finished the course. You can raise a new refund request if something changes.",
-      href: null,
+      href: "/settings#refund-request-7",
     });
   });
 
@@ -126,7 +126,7 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "team",
+      iconGroup: "team",
       title: "Sam Student claimed a Seat on Intro to TypeScript",
       snippet,
       href: "/team",
@@ -143,7 +143,7 @@ describe("describeNotification", () => {
         ...times,
       })
     ).toEqual({
-      category: "enrollment",
+      iconGroup: "enrollment",
       title: "Sam Student enrolled in Intro to TypeScript",
       snippet: "A new Student on your course.",
       href: "/instructor/4/students",

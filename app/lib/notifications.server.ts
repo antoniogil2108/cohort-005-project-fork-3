@@ -25,7 +25,7 @@ import { knockNotificationsFromEnv } from "~/lib/knock-notifications.server";
 // Sending is best-effort: callers trigger after their write commits and use
 // `notifySafely`, so a failed Notification never fails the domain action.
 
-/** A Cadence user, with the identity the vendor upserts inline on send. */
+/** A person on Cadence (any role), with the identity the vendor upserts inline on send. */
 export type NotificationPerson = {
   id: number;
   name: string;
@@ -56,18 +56,18 @@ export interface Notifications {
    */
   archiveForComment(commentId: number): Promise<void>;
   /**
-   * Upserts the user's identity (name, email, avatar) with the vendor, and
-   * writes `defaultNotificationPreferences` only if the user has no
+   * Upserts the person's identity (name, email, avatar) with the vendor, and
+   * writes `defaultNotificationPreferences` only if they have no
    * preferences yet. Role is never synced.
    */
   syncUser(person: NotificationPerson): Promise<void>;
   /**
-   * The user's preferences on the Notification Feed. A category they have no
+   * The person's preferences on the Notification Feed. A category they have no
    * preference for reads as its default.
    */
   getPreferences(userId: number): Promise<NotificationPreferences>;
   /**
-   * Turns one category on or off on one channel. Reads the user's preferences
+   * Turns one category on or off on one channel. Reads the person's preferences
    * and merges the change, so every other preference stays as it was.
    */
   setPreference(
@@ -121,7 +121,7 @@ export async function archiveForCommentSafely(
 }
 
 /**
- * Syncs a user, catching and logging any failure. A failed sync must never
+ * Syncs a person, catching and logging any failure. A failed sync must never
  * fail the action that caused it (signup, a profile edit, the seed).
  */
 export async function syncUserSafely(
@@ -137,7 +137,7 @@ export async function syncUserSafely(
 
 /**
  * Records every Notification in `sent`, every archived comment id in
- * `archivedComments` and every sync in `synced`, and keeps each synced user's
+ * `archivedComments` and every sync in `synced`, and keeps each synced person's
  * preferences in `preferences`. Replace a method to make it fail.
  */
 export function fakeNotifications(): Notifications & {
