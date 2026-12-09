@@ -109,4 +109,44 @@ describe("describeNotification", () => {
       href: null,
     });
   });
+
+  const sam = { name: "Sam Student", avatarUrl: null };
+
+  it.each([
+    [2, "2 Seats left."],
+    [1, "1 Seat left."],
+    [0, "No Seats left."],
+  ])("shows a Seat claim under Team, with %i Seats left, linking to the Team", (seatsLeft, snippet) => {
+    expect(
+      describeNotification({
+        id: "msg_6",
+        kind: "seat-claimed",
+        data: { purchaseId: 3, courseTitle: "Intro to TypeScript", seatsLeft },
+        sender: sam,
+        ...times,
+      })
+    ).toEqual({
+      category: "team",
+      title: "Sam Student claimed a Seat on Intro to TypeScript",
+      snippet,
+      href: "/team",
+    });
+  });
+
+  it("shows a new Enrollment under Enrollment, linking to the course's Students", () => {
+    expect(
+      describeNotification({
+        id: "msg_7",
+        kind: "enrollment-created",
+        data: { enrollmentId: 12, courseId: 4, courseTitle: "Intro to TypeScript" },
+        sender: sam,
+        ...times,
+      })
+    ).toEqual({
+      category: "enrollment",
+      title: "Sam Student enrolled in Intro to TypeScript",
+      snippet: "A new Student on your course.",
+      href: "/instructor/4/students",
+    });
+  });
 });

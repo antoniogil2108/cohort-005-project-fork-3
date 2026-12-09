@@ -28,6 +28,8 @@ const WORKFLOW_KEYS: Record<NotificationKind, string> = {
   "refund-request-opened": "refund-request-opened",
   "refund-approved": "refund-approved",
   "refund-declined": "refund-declined",
+  "seat-claimed": "seat-claimed",
+  "enrollment-created": "enrollment-created",
 };
 
 /** Lifetime of a signed user token for the browser feed. */

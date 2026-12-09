@@ -110,6 +110,8 @@ const notificationCategories: Record<NotificationKind, NotificationCategory> = {
   "refund-request-opened": "refund",
   "refund-approved": "refund",
   "refund-declined": "refund",
+  "seat-claimed": "team",
+  "enrollment-created": "enrollment",
 };
 
 export type NotificationRow = {
@@ -182,5 +184,26 @@ function rowText(
         href: null,
       };
     }
+    case "seat-claimed": {
+      const { data, sender } = notification;
+      return {
+        title: `${sender?.name ?? "Someone"} claimed a Seat on ${data.courseTitle}`,
+        snippet: seatsLeftText(data.seatsLeft),
+        href: "/team",
+      };
+    }
+    case "enrollment-created": {
+      const { data, sender } = notification;
+      return {
+        title: `${sender?.name ?? "Someone"} enrolled in ${data.courseTitle}`,
+        snippet: "A new Student on your course.",
+        href: `/instructor/${data.courseId}/students`,
+      };
+    }
   }
+}
+
+function seatsLeftText(seatsLeft: number) {
+  if (seatsLeft === 0) return "No Seats left.";
+  return `${seatsLeft} ${seatsLeft === 1 ? "Seat" : "Seats"} left.`;
 }
