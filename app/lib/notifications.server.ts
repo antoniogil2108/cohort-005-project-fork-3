@@ -48,6 +48,12 @@ export type NotificationTrigger = {
 export interface Notifications {
   notify(notification: NotificationTrigger): Promise<void>;
   /**
+   * Archives every Notification whose data has this `commentId`, so they drop
+   * out of their recipients' feeds. Only the comment's own Notifications: a
+   * question's replies keep theirs.
+   */
+  archiveForComment(commentId: number): Promise<void>;
+  /**
    * Upserts the user's identity (name, email, avatar) with the vendor, and
    * writes `defaultNotificationPreferences` only if the user has no
    * preferences yet. Role is never synced.
@@ -80,6 +86,24 @@ export async function notifySafely(
 }
 
 /**
+ * Archives a comment's Notifications, catching and logging any failure. Use it
+ * after the soft delete has committed.
+ */
+export async function archiveForCommentSafely(
+  notifications: Notifications,
+  commentId: number
+): Promise<void> {
+  try {
+    await notifications.archiveForComment(commentId);
+  } catch (error) {
+    console.error(
+      `[notifications] Failed to archive Notifications for comment ${commentId}`,
+      error
+    );
+  }
+}
+
+/**
  * Syncs a user, catching and logging any failure. A failed sync must never
  * fail the action that caused it (signup, a profile edit, the seed).
  */
@@ -95,24 +119,30 @@ export async function syncUserSafely(
 }
 
 /**
- * Records every Notification in `sent` and every sync in `synced`, and keeps
- * each synced user's preferences in `preferences`. Replace a method to make
- * it fail.
+ * Records every Notification in `sent`, every archived comment id in
+ * `archivedComments` and every sync in `synced`, and keeps each synced user's
+ * preferences in `preferences`. Replace a method to make it fail.
  */
 export function fakeNotifications(): Notifications & {
   sent: NotificationTrigger[];
+  archivedComments: number[];
   synced: NotificationPerson[];
   preferences: Map<number, NotificationPreferences>;
 } {
   const sent: NotificationTrigger[] = [];
+  const archivedComments: number[] = [];
   const synced: NotificationPerson[] = [];
   const preferences = new Map<number, NotificationPreferences>();
   return {
     sent,
+    archivedComments,
     synced,
     preferences,
     async notify(notification) {
       sent.push(notification);
+    },
+    async archiveForComment(commentId) {
+      archivedComments.push(commentId);
     },
     async syncUser(person) {
       synced.push(person);
@@ -140,6 +170,9 @@ export function loggingNotifications(): Notifications {
           .join(", ")} (${notification.idempotencyKey})`,
         notification.data
       );
+    },
+    async archiveForComment(commentId) {
+      console.info(`[notifications] archive Notifications for comment ${commentId}`);
     },
     async syncUser(person) {
       console.info(`[notifications] sync user ${person.id} (${person.email})`);

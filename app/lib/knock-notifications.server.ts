@@ -22,6 +22,7 @@ import type {
 
 /** Cadence Notification kind → Knock workflow key. */
 const WORKFLOW_KEYS: Record<NotificationKind, string> = {
+  "discussion-question": "discussion-question",
   "discussion-reply": "discussion-reply",
 };
 
@@ -107,6 +108,21 @@ export function knockNotifications(
       await knock.users.setPreferences(id, PREFERENCE_SET, {
         categories: knockCategories(defaultNotificationPreferences),
       });
+    },
+
+    // Finds the messages by their trigger data. `commentId` sits at the top
+    // level of `data` as a number, and the filter must use a number too: Knock
+    // doesn't match the string "12" against 12.
+    async archiveForComment(commentId) {
+      const messageIds: string[] = [];
+      for await (const message of knock.messages.list({
+        trigger_data: JSON.stringify({ commentId }),
+      })) {
+        if (!message.archived_at) messageIds.push(message.id);
+      }
+      // An empty id list is a 422.
+      if (messageIds.length === 0) return;
+      await knock.messages.batch.archive({ message_ids: messageIds });
     },
 
     async signUserToken(userId) {
