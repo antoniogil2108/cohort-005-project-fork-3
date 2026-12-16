@@ -72,6 +72,8 @@ async function seed() {
 
   // Drop and recreate tables for a clean seed
   sqlite.exec(`
+    DROP TABLE IF EXISTS bookmarks;
+    DROP TABLE IF EXISTS notes;
     DROP TABLE IF EXISTS comments;
     DROP TABLE IF EXISTS course_ratings;
     DROP TABLE IF EXISTS video_watch_events;
@@ -1999,6 +2001,61 @@ This course is still in draft while the cluster examples are rewritten against t
 
   console.log(
     `Created ${countRows(schema.comments)} lesson comments across ${countRows(schema.comments, isNull(schema.comments.parentId))} threads.`
+  );
+
+  // ─── Bookmarks and Notes ───
+  // Only enrolled Students have them. Emma has both, across two courses, so the
+  // Saved page shows its ordering; Olivia has one of each on lessons Emma also
+  // uses, so a query that forgets to scope by Student is easy to spot.
+
+  db.insert(schema.bookmarks)
+    .values([
+      {
+        userId: students[0].id,
+        lessonId: course1LessonIds[7],
+        createdAt: daysAgo(20),
+      },
+      {
+        userId: students[0].id,
+        lessonId: course2LessonIds[2],
+        createdAt: daysAgo(3),
+      },
+      {
+        userId: students[2].id,
+        lessonId: course2LessonIds[2],
+        createdAt: daysAgo(5),
+      },
+    ])
+    .run();
+
+  db.insert(schema.notes)
+    .values([
+      {
+        userId: students[0].id,
+        lessonId: course1LessonIds[2],
+        body: "Use `npx tsc`, not a global install.\n\n# not a heading, notes are plain text",
+        createdAt: daysAgo(29),
+        updatedAt: daysAgo(2),
+      },
+      {
+        userId: students[0].id,
+        lessonId: course2LessonIds[2],
+        body: "400 = malformed request. 422 = well formed, but fails validation.",
+        createdAt: daysAgo(8),
+        updatedAt: daysAgo(8),
+      },
+      {
+        userId: students[2].id,
+        lessonId: course2LessonIds[2],
+        body: "Ask about 409 vs 422.",
+        createdAt: daysAgo(5),
+        updatedAt: daysAgo(5),
+      },
+    ])
+    .run();
+
+  console.log(
+    `Created ${countRows(schema.bookmarks)} bookmarks and ${countRows(schema.notes)} notes.`
   );
 
   // ─── Lesson Progress ───
